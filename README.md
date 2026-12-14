@@ -295,13 +295,19 @@ the local 433 MHz environment; TX is reliable.
 
 ## Installation
 
-**From HACS (recommended).** This button opens the repository in your own Home
-Assistant. HACS asks whether to add it as a custom repository: accept, then
-download **RF Fan** and restart Home Assistant.
+**From HACS (recommended).** RF Fan is in the default HACS store:
+
+1. In HACS, search for **RF Fan** and download the one by `dasimon135`
+   (`clevrdavid/rf_fan` is a different integration)
+2. Restart Home Assistant
+3. Add the **RF Fan** integration and follow the config flow
+
+This button opens the right repository page in HACS on your own Home Assistant:
 
 [![Open the RF Fan repository inside your Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dasimon135&repository=ha-rf-fan&category=integration)
 
-If the button does not reach your instance, add the repository by hand:
+If the search does not find it (an older HACS, or a store not yet refreshed),
+add the repository by hand as a fallback:
 
 1. Add this repository as a **custom repository** of type `Integration`.
 2. Install **RF Fan**.
