@@ -118,7 +118,8 @@ async def async_import_legacy_entries(hass: HomeAssistant) -> None:
         _LOGGER.warning(
             "%d RF Fan entries from the previous version are waiting to be brought "
             "over, but that version is still installed in custom_components/%s. "
-            "Remove it in HACS (or delete that folder), restart Home Assistant, then "
+            "Delete that folder by hand (Remove in HACS would delete the new version), "
+            "restart Home Assistant, then "
             "add RF Fan from Settings → Devices & services",
             len(pending),
             LEGACY_DOMAIN,

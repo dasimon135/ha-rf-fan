@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The startup warning shown while the 1.x package is still installed now says to
+  delete `custom_components/rf_fan/` by hand, as the README and the setup dialog
+  do: **Remove** in HACS deletes the new version, not the old one.
+- The README leads with installing from the default HACS store, and keeps the
+  custom repository steps as a fallback.
+
 ## [2.2.1] - 2026-11-27
 
 ### Upgrading from 1.x no longer deletes anything outside this integration
