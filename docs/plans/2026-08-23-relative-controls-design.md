@@ -2,6 +2,12 @@
 
 Date: 2026-08-23 · Baseline: `1.7.0`, 80 Python tests + 11 card tests green
 
+Status (2026-12-24): partly implemented. The light half, `direction_control` and the
+12-speed cap shipped in 1.8.0, the extra buttons in 1.8.1
+([their own design](2026-08-29-extra-buttons-design.md)). `speed_control: relative`
+and `power_control` were **not implemented**: the remote they were designed for turned
+out not to need them (see §7). They wait for a remote that does.
+
 Scopes three gaps that came out of the forum thread and the issue tracker, all of
 them the same shape: a remote whose buttons **move** a value instead of **setting**
 one, or whose power is a single toggle.
@@ -261,11 +267,16 @@ cost nothing and to be blocked by nothing:
   what gates it was the mis-slice.
 - The speed cap to 12. One line, and no argument against it.
 
-**v1.9.0** — `power_control` and `speed_control: relative`. Unblocks @Ltek, who is
-the more badly stuck of the two but whose ± codes are still unmeasured. The mechanism
-already exists by then, so this is a small increment rather than a second build.
+**Not implemented** (was v1.9.0): `power_control` and `speed_control: relative`. They
+were meant to unblock @Ltek, whose codes had not been read yet. Their captures
+([#59](https://github.com/dasimon135/ha-rf-fan/issues/59)) show one fixed code per
+speed and per direction, and no power code at all: the power key sends either a speed
+code or the speed 0 code of the current direction. `speed_count: 9` with
+`direction_control: per_speed` covers that remote. As of 2026-12-24 no open issue asks
+for either field, so neither is built until a remote needs it.
 
-**v1.10.0** — `extra_buttons` and their card support.
+**v1.8.1 (shipped 2026-09-05)** (was v1.10.0): the extra buttons and their card support,
+stored as `extra_count` and `extra_names` rather than the `extra_buttons` list of §2.
 
 Original order was speed first, on the grounds that @Ltek cannot use the integration
 at all while @elmr91's fan works minus two capabilities. User pain still says Ltek
@@ -281,15 +292,15 @@ against codes nobody has read.
   brightness ± each send the same code on every press
   ([#18](https://github.com/dasimon135/ha-rf-fan/issues/18)). The dead-reckoning
   mechanism is therefore sound on real hardware.
-- **@Ltek's speed ± keys are still unmeasured.** If his frame changes as the range is
-  walked, that is the rolling-code case, explicitly out of scope, and relative
-  *speed* dies with it — the mechanism itself survives, since the light half no
-  longer depends on it. Asked on the forum, unanswered. **Do not start the speed
-  half before that answer**; the light half is free to proceed.
-- **Ten brightness steps is a guess, not a measurement** (`LIGHT_LEVEL_STEPS`, added
-  1.8.0). Too few and the top of the slider never reaches full brightness; too many
-  and the last presses do nothing, which is harmless. It wants confirming against
-  real hardware before it becomes a config field — @elmr91 is the one to ask.
+- ~~**@Ltek's speed ± keys are still unmeasured.**~~ **Resolved, 2026-08-30.** The
+  frame does change as the range is walked, but it is not a rolling code: the remote
+  tracks the speed itself and sends the fixed code of the speed it lands on
+  ([#59](https://github.com/dasimon135/ha-rf-fan/issues/59)). Discrete speeds cover
+  it, and relative speed lost its only known user.
+- ~~**Ten brightness steps is a guess, not a measurement.**~~ **Resolved in 1.8.0.**
+  @elmr91 measured eight steps on an Inspire Aruba Plus
+  ([#18](https://github.com/dasimon135/ha-rf-fan/issues/18)), so the count became a
+  config field (`light_level_steps`, default 10), and so did the colour one.
 - **Slider behaviour during a drag** (see §3) — decides the lock semantics.
 - **Entity count.** Twelve entities on a fully-loaded fan today, up to sixteen after
   1.9.0. `EntityCategory.CONFIG` keeps them off dashboards, but the device page is
