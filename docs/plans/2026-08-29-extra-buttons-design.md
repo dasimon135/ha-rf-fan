@@ -1,7 +1,7 @@
 # Free-form extra buttons — design
 
 Issue: [#18](https://github.com/dasimon135/ha-rf-fan/issues/18), asked for by @elmr91.
-Status: designed, not implemented. Target: 1.9.0.
+Status: implemented, shipped in 1.8.1 (2026-09-05).
 
 ## The boundary this rests on
 
