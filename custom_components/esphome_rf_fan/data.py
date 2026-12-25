@@ -9,6 +9,8 @@ from datetime import datetime
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event
 
+from .raw_code import RawMatcher
+
 
 @dataclass
 class RfFanRuntimeData:
@@ -46,8 +48,11 @@ class RfFanRuntimeData:
     # object itself is held rather than its id, so nothing can be identified with a
     # frame that has since been collected.
     receive_verdict: tuple[Event, bool] | None = None
+    # Recognises a raw-timings frame as another copy of a learned code. Built once
+    # per setup: a relearned code reloads the entry.
+    raw_matcher: RawMatcher = field(default_factory=lambda: RawMatcher(()))
     # Last sniffed code that matched none of the learned ones. Following the
-    # physical remote is exact string matching, so a gateway that reports codes
+    # physical remote compares codes, so a gateway that reports them
     # in a different shape than the one they were learned in silently stops
     # updating anything; without this, that is indistinguishable from the
     # feature not existing.

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The physical remote is followed with `raw:` codes too.** Raw timings change by a
+  few microseconds on every press, so a press never equalled its learned code and Home
+  Assistant ignored it. Frames are now compared by shape, and long pulses that a weak
+  signal split in two are joined back. Nothing to relearn or reflash. A press the
+  gateway receives too damaged is still missed, so its placement matters.
+
 ### Changed
 
 - The startup warning shown while the 1.x package is still installed now says to

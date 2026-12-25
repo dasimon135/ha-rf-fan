@@ -596,10 +596,14 @@ raw:150,-5839,1144,-370,1148,-367,…
 signed microseconds, positive for a mark, negative for a space. The integration is
 unaffected — a code is an opaque string either way.
 
-> **Following the physical remote does not work with raw codes, and cannot.** Raw
-> frames jitter by a few microseconds between presses, and matching a sniffed frame
-> against a learned one is exact string equality. Transmit works; passive state
-> tracking does not. If rc_switch decodes your remote, prefer the standard gateway.
+> **Following the physical remote works when the gateway hears it well.** Raw frames
+> jitter by a few microseconds between presses, so the integration compares their shape
+> (which pulses are long, which are short) with the learned codes instead of the exact
+> numbers. A frame must match a learned one from end to end, so a press received too
+> damaged is missed rather than mistaken for another key. A missed press leaves a toggle
+> (light, sound, direction) out of step: place the gateway where it receives the remote
+> reliably. If rc_switch decodes your remote, the standard gateway is still the simpler
+> choice.
 
 The raw gateway also rate-limits what it publishes (`rx_min_interval_ms`) and ignores
 bursts shorter than `min_transitions`. A remote repeats its frame for as long as the
@@ -612,6 +616,7 @@ button is held, and one API call per repeat is enough to fill the ESPHome queue 
 custom_components/esphome_rf_fan/
   __init__.py        actions.py       config_flow.py   const.py
   data.py            diagnostics.py   entity.py        manifest.json
+  raw_code.py
   fan.py             light.py         select.py        sensor.py
   button.py          switch.py
   strings.json       translations/{en,fr}.json
@@ -653,8 +658,7 @@ Supported files: `icon.png` / `icon@2x.png` / `logo.png` (+ optional
   measured `pulse_length` / `sync` / `zero` / `one` values — see
   [Troubleshooting](#troubleshooting). A remote rc_switch cannot decode at all is served
   by the [raw-timings gateway](#raw-timings-gateways-remotes-rc_switch-cannot-decode),
-  at the cost of physical-remote tracking. The integration itself is unaffected either
-  way: it treats codes as opaque strings.
+  where following the physical remote depends on good reception.
 - **No rolling or incrementing codes.** One action maps to exactly one code, and two
   actions may not share one. A remote whose frame changes on every press (a counter, or
   a rotating suffix) cannot be learned.
@@ -678,8 +682,8 @@ diagnostics** dumps what the integration currently believes, under `runtime`:
 
 ### The physical remote does not update anything
 
-Following the remote is exact string matching between the sniffed code and the learned
-ones, so it fails silently and completely when the two are shaped differently. Compare
+Following the remote compares the sniffed code with the learned ones (exactly, or by
+the shape of the frame for `raw:` codes), so it fails silently and completely when the two are shaped differently. Compare
 `last_unmatched_code` in the diagnostics against the `codes` listed above it:
 
 - **`null` while pressing the remote** — nothing is reaching Home Assistant. Confirm the

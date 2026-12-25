@@ -37,6 +37,7 @@ from .const import (
     STEP_UP,
 )
 from .data import RfFanConfigEntry, RfFanRuntimeData
+from .raw_code import raw_duration
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -208,6 +209,19 @@ class RfFanBaseEntity(Entity):
             del echoes[stale]
         echoes[code] = now + ECHO_SUPPRESS_SEC
 
+    def _received_code(self, event_data: dict[str, Any]) -> str | None:
+        """The code a frame carries, as it was learned whenever it can be recognised.
+
+        Raw timings move by a few microseconds on every press, so a raw frame is
+        never equal to the learned string. Swapping it for the learned code here
+        lets the echo window, the de-bounce and the action lookup keep comparing
+        strings. Anything else comes back unchanged.
+        """
+        code = event_data.get("code")
+        if not isinstance(code, str) or not code:
+            return None
+        return self._runtime.raw_matcher.match(code) or code
+
     def _is_echo(self, event_data: dict[str, Any]) -> bool:
         """True if the received frame is our own transmission coming back.
 
@@ -217,8 +231,8 @@ class RfFanBaseEntity(Entity):
         platform of the entry listens to the same bus event.
         """
         now = self.hass.loop.time()
-        code = event_data.get("code")
-        if isinstance(code, str) and code:
+        code = self._received_code(event_data)
+        if code is not None:
             return self._runtime.echo_codes.get(code, 0.0) > now
         # No code reported by the gateway: nothing to match on, so fall back to a
         # blanket window over all reception.
@@ -251,15 +265,19 @@ class RfFanBaseEntity(Entity):
         if judged is not None and judged[0] is event:
             return judged[1]
 
-        code = event.data.get("code")
-        if isinstance(code, str) and code:
+        code = self._received_code(event.data)
+        if code is not None:
             now = self.hass.loop.time()
+            # A raw frame is reported once it is over, and a held key fills the
+            # receiver's buffer with one frame of about 300 ms after another. What
+            # separates two presses is the silence before this one started.
+            started = now - raw_duration(event.data["code"])
             seen = runtime.receive_seen
             # Pruning with the same threshold the test uses means "still in the map"
             # and "seen within the window" are the same statement, and keeps the map
             # from growing over the life of the entry.
             for stale in [
-                known for known, at in seen.items() if now - at > RECEIVE_DEBOUNCE_SEC
+                known for known, at in seen.items() if started - at > RECEIVE_DEBOUNCE_SEC
             ]:
                 del seen[stale]
             repeat = code in seen
@@ -472,8 +490,8 @@ class RfFanBaseEntity(Entity):
         if isinstance(action, str) and action and action != "sniff":
             return action
 
-        code = event_data.get("code")
-        if not isinstance(code, str) or not code:
+        code = self._received_code(event_data)
+        if code is None:
             return None
 
         for mapped_action, mapped_code in self._codes.items():
