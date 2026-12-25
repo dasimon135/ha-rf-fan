@@ -7,13 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-25
+
+### The physical remote is followed on raw-timings gateways too
+
+If your remote is one rc_switch cannot decode, its codes were learned as `raw:`
+timings. Home Assistant could then drive the fan, but never noticed when somebody
+used the real remote. Now it does.
+
+Nothing to relearn, no option to set, and the gateway does not need reflashing for
+this. Fans whose codes are not `raw:` behave exactly as before.
+
+**It is only as good as what the gateway hears.** A press received too damaged is
+ignored rather than guessed. For keys that send the same code both ways (light,
+sound, direction), a missed press leaves Home Assistant showing the opposite of
+reality; for the light, a long press on the card's light button corrects it. If
+presses are missed, check `filter_bandwidth` under `cc1101:` in the gateway's YAML:
+the template uses `203kHz`, and a wider value lets more noise in.
+
+Checked on the maintainer's own six-speed Cecotec fan, from the usual spot in the
+room: with the filter at 464 kHz, more than half of the presses were lost; at
+203 kHz, nine out of nine arrived (stop, light, speed 1), Home Assistant showed
+each change, and it still drives the fan. Speeds 3 and 6 and the sound key were
+only recognised from recordings; the remaining keys rest on the test suite.
+
 ### Added
 
-- **The physical remote is followed with `raw:` codes too.** Raw timings change by a
-  few microseconds on every press, so a press never equalled its learned code and Home
-  Assistant ignored it. Frames are now compared by shape, and long pulses that a weak
-  signal split in two are joined back. Nothing to relearn or reflash. A press the
-  gateway receives too damaged is still missed, so its placement matters.
+- **Raw frames are compared by shape.** Raw timings change by a few microseconds on
+  every press, so a press never equalled its learned code. What is compared now is
+  which pulses are long and which are short, and long pulses that a weak signal
+  split in two are joined back. A frame that fits more than one learned code is
+  ignored.
 
 ### Changed
 
