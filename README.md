@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/dasimon135/ha-rf-fan)](https://github.com/dasimon135/ha-rf-fan/releases)
 [![Tests](https://github.com/dasimon135/ha-rf-fan/actions/workflows/tests.yml/badge.svg)](https://github.com/dasimon135/ha-rf-fan/actions/workflows/tests.yml)
 [![Validate](https://github.com/dasimon135/ha-rf-fan/actions/workflows/validate.yml/badge.svg)](https://github.com/dasimon135/ha-rf-fan/actions/workflows/validate.yml)
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![License](https://img.shields.io/github/license/dasimon135/ha-rf-fan)](LICENSE)
 
 Put your **RF ceiling or wall fan** into Home Assistant — speed, light,
@@ -12,7 +12,7 @@ it. You teach Home Assistant your own remote, one button at a time, and it
 replays those buttons for you.
 
 <p align="center">
-  <img src="assets/rf-fan-card.gif" width="200" alt="The bundled RF Fan card, cycling through fan speeds">
+  <img src="docs/images/card.png" width="460" alt="The bundled RF Fan card: a six-speed fan running at speed 4, with buttons for light, sound, colour temperature, direction, natural airflow and 1, 2, 4 and 8 hour timers">
   &nbsp;&nbsp;
   <img src="custom_components/esphome_rf_fan/brand/icon@2x.png" width="120" alt="RF Fan icon">
 </p>
@@ -366,6 +366,10 @@ its more-info dialog. When a sleep timer is running, the card shows the switch-o
 | `full` (default) | Everything: hero fan, speed, light/sound, colour, direction/preset, timers |
 | `compact` | Reduced: fan, speed and light/sound only |
 | `tile` | One row aligned with HA's native tiles: power dot, name/state, light toggle, speed − / + |
+
+<p align="center">
+  <img src="docs/images/card-tile.png" width="460" alt="The tile layout: one row with the fan's name, Speed 4/6 and Natural, a light button and minus and plus buttons">
+</p>
 
 On the `tile` layout the light toggle only appears when the fan actually has a light,
 and tapping the name opens the full card in a popup — set `tile_tap: more-info` to get
