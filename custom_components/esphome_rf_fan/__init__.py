@@ -17,6 +17,7 @@ from .actions import expected_unique_ids
 from .const import (
     COLOR_CONTROL_CYCLE,
     COLOR_CONTROL_NONE,
+    CONF_CODES,
     CONF_COLOR_CONTROL,
     CONF_DIRECTION_CONTROL,
     CONF_DISABLE_CARD,
@@ -42,6 +43,7 @@ from .const import (
 )
 from .data import RfFanConfigEntry, RfFanRuntimeData
 from .legacy import async_adopt_legacy_registry, async_import_legacy_entries
+from .raw_code import RawMatcher
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -405,7 +407,9 @@ def _async_remove_stale_entities(hass: HomeAssistant, entry: RfFanConfigEntry) -
 
 async def async_setup_entry(hass: HomeAssistant, entry: RfFanConfigEntry) -> bool:
     """Initialize an RF fan config entry."""
-    entry.runtime_data = RfFanRuntimeData()
+    entry.runtime_data = RfFanRuntimeData(
+        raw_matcher=RawMatcher(entry.data[CONF_CODES].values())
+    )
     # Before anything creates an entity: see legacy.async_adopt_legacy_registry.
     legacy_id = async_adopt_legacy_registry(hass, entry)
     _async_remove_stale_entities(hass, entry)

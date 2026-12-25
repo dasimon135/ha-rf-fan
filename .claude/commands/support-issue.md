@@ -108,7 +108,7 @@ than reciting them:
 
 - **The integration never parses an RF code.** It stores the string the gateway
   reported and hands the same string back; matching a sniffed frame against a
-  learned one is exact string equality. Most "the remote does not update Home
+  learned one is exact string equality (by shape for `raw:` codes). Most "the remote does not update Home
   Assistant" reports are a gateway that changed the shape it emits
   (`rc_protocol`, `rc_code_bits`, or the `rc_code` lambda), which invalidates
   every code already learned.
