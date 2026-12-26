@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The full card puts what you use every day first.** A power button, numbered speed
+  buttons, the lamp with its colour beside it, and the sleep timers stay in sight.
+  Direction, airflow, sound, the extra keys and the colour recalibration are folded
+  under **Settings**, whose line says how they are set. The `compact` and `tile`
+  layouts look the same, and no card configuration changes. The popup opened from a
+  tile is the full card, so it gets the new look.
+- The colour buttons leave with the lamp when it is off, instead of staying greyed.
+- Nothing is highlighted on a stopped fan any more while Settings is folded.
+
+### Added
+
+- The timer key that is running stays lit, whether it was pressed in Home Assistant or
+  on the remote.
+- The buttons tell a screen reader which one is selected, the keyboard keeps its place
+  after a press, and the blades stay still when the system asks for reduced motion.
+
 ## [2.3.0] - 2026-12-25
 
 ### The physical remote is followed on raw-timings gateways too

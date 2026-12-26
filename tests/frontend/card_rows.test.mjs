@@ -107,11 +107,21 @@ describe("colour row", () => {
 
   // The select goes unavailable while the lamp is off, and it is right to: the
   // hardware ignores the colour keys then, which @elmr91 confirmed on his own
-  // remote. What was wrong is that the row said nothing about it -- it rendered as
-  // usual, greyed only because no segment was current, and ate every press.
-  it("says why it is inert once the select goes unavailable (#29)", () => {
+  // remote. The row must never eat a press in silence (#29): it leaves with the lamp,
+  // whose button reads "Light off", and says why in any other case.
+  it("leaves with the lamp and comes back with it", () => {
+    const off = makeHass({ light: "off", selects: COLOR(["Chaud", "Neutre", "Froid"], "unavailable") });
+    const on = makeHass({ light: "on", selects: COLOR(["Chaud", "Neutre", "Froid"], "Neutre") });
+    const dark = render(RfFanCard, FULL, off.hass).html;
+
+    assert.doesNotMatch(dark, /data-color/);
+    assert.match(dark, />Light off</);
+    assert.match(render(RfFanCard, FULL, on.hass).html, /class="cseg active" data-color="Neutre" aria-pressed="true"/);
+  });
+
+  it("says why it is inert when the lamp is not known to be off (#29)", () => {
     const { hass } = makeHass({
-      light: "off",
+      light: "unknown",
       selects: COLOR(["Chaud", "Neutre", "Froid"], "unavailable"),
     });
     const { html } = render(RfFanCard, FULL, hass);
@@ -125,7 +135,7 @@ describe("colour row", () => {
 
   it("gives the reason in French too", () => {
     const { hass } = makeHass({
-      light: "off",
+      light: "unknown",
       language: "fr",
       selects: COLOR(["Chaud", "Neutre", "Froid"], "unavailable"),
     });
@@ -317,15 +327,15 @@ describe("airflow preset chips", () => {
 
     assert.match(html, /data-preset="natural 1"/);
     assert.match(html, /data-preset="natural 3"/);
-    assert.match(html, /<span>Natural 2<\/span>/, "the level number is not on the chip");
+    assert.match(html, />Natural 2<\/button>/, "the level number is not on the chip");
   });
 
   it("marks the level the fan is assumed to be in", () => {
     const { hass } = withPresets(["normal", "natural 1", "natural 2"], "natural 2");
     const { html } = render(RfFanCard, FULL, hass);
 
-    assert.match(html, /class="chip active" data-preset="natural 2"/);
-    assert.doesNotMatch(html, /class="chip active" data-preset="normal"/);
+    assert.match(html, /class="opt active" data-preset="natural 2"/);
+    assert.doesNotMatch(html, /class="opt active" data-preset="normal"/);
   });
 
   it("sets exactly the level that was clicked", () => {
@@ -349,13 +359,13 @@ describe("airflow preset chips", () => {
 
     assert.match(html, /data-preset="natural"/);
     assert.doesNotMatch(html, /data-preset="natural 1"/);
-    assert.match(html, /<span>Natural<\/span>/);
+    assert.match(html, />Natural<\/button>/);
   });
 
   it("reads an unknown preset as normal, as the pair of chips always did", () => {
     const { hass } = withPresets(["normal", "natural"], undefined);
     const { html } = render(RfFanCard, FULL, hass);
 
-    assert.match(html, /class="chip active" data-preset="normal"/);
+    assert.match(html, /class="opt active" data-preset="normal"/);
   });
 });

@@ -65,7 +65,7 @@ describe("card polish", () => {
       { buttons: [{ id: "button.f_nap", translation_key: "timer", name: "Nap" }] }
     );
 
-    assert.doesNotMatch(card._body.innerHTML, /<span>h<\/span>/);
+    assert.doesNotMatch(card._body.innerHTML, />\s*h<\/button>/);
   });
 
   it("offers every option the card reads in the visual editor", () => {
