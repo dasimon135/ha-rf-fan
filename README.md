@@ -354,16 +354,21 @@ device and auto-discovers the sibling entities (light, colour-temperature select
 sound switch, timer/calibrate buttons), showing only the controls that exist. The fan
 blades spin at a speed-proportional rate, and it follows your Home Assistant theme.
 
+Power, speed, lamp, lamp colour and timers are always in sight. Direction, airflow,
+sound, extra keys and the colour recalibration are folded under **Settings**, whose
+line says how they are set. The colour buttons appear once the lamp is on.
+
 Optional fields: `name` (override the title), `layout`, and entity overrides
 (`light_entity`, `color_entity`, `sound_entity`) if auto-discovery picks the wrong one.
-All fields are editable from the card's visual editor. **Long-press the fan** to open
-its more-info dialog. When a sleep timer is running, the card shows the switch-off time.
+All fields are editable from the card's visual editor. **Long-press the fan** or
+the power button to open its more-info dialog. When a sleep timer is running, the card
+shows the switch-off time and keeps the matching timer button lit.
 
 `layout` takes one of:
 
 | Value | What you get |
 | --- | --- |
-| `full` (default) | Everything: hero fan, speed, light/sound, colour, direction/preset, timers |
+| `full` (default) | Everything: power, speed, light, colour, timers, and the rest under **Settings** |
 | `compact` | Reduced: fan, speed and light/sound only |
 | `tile` | One row aligned with HA's native tiles: power dot, name/state, light toggle, speed − / + |
 
@@ -379,7 +384,7 @@ The tile's second line reads like `Speed 3/6 · Natural · until 22:30`: the air
 preset appears when it is not `normal`, and the time a running sleep timer switches
 the fan off. A stopped fan just reads `Off`.
 
-**Long press the tile's light button** when the lamp is not in the state Home
+**Long press the light button** (tile or full layout) when the lamp is not in the state Home
 Assistant believes, which happens with a lamp that has only a toggle key: someone
 used the remote out of range of the gateway, or the lamp was on before Home
 Assistant ever saw it. The long press tells Home Assistant the lamp is in the other

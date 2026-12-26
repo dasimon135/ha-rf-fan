@@ -243,6 +243,16 @@ class RfFanCard extends HTMLElement {
           ? `Lampe notée ${option === "on" ? "allumée" : "éteinte"}, rien n'a été envoyé`
           : `Lamp marked ${option === "on" ? "on" : "off"}, nothing was sent`,
       light: fr ? "Lampe" : "Light",
+      lightOff: fr ? "Lampe éteinte" : "Light off",
+      colour: fr ? "Couleur" : "Colour",
+      timer: fr ? "Minuterie" : "Timer",
+      settings: fr ? "Réglages" : "Settings",
+      direction: fr ? "Sens" : "Direction",
+      airflow: fr ? "Souffle" : "Airflow",
+      soundOn: fr ? "Actif" : "On",
+      soundOff: fr ? "Coupé" : "Off",
+      soundIsOn: fr ? "Son actif" : "Sound on",
+      soundIsOff: fr ? "Son coupé" : "Sound off",
       brightness: fr ? "Luminosité" : "Brightness",
       sound: fr ? "Son" : "Sound",
       forward: fr ? "Avant" : "Forward",
@@ -265,9 +275,53 @@ class RfFanCard extends HTMLElement {
     };
   }
 
+  /** The user's word for an airflow preset. The level number is never translated. */
+  _presetLabel(mode) {
+    const L = this._labels();
+    if (!mode || mode === "normal") return L.normal;
+    const level = /^natural (\d+)$/.exec(mode);
+    if (level) return `${L.natural} ${level[1]}`;
+    return mode === "natural" ? L.natural : mode;
+  }
+
+  /** The timer key that was pressed last, or undefined when it cannot be known.
+   *
+   * The sensor only holds the time the fan stops. How long the timer was comes from
+   * when that time was set: the sensor's own last change (which also covers a key
+   * pressed on the remote), or the button's last press (which survives a restart of
+   * Home Assistant). No match means no key is lit, never a guess.
+   */
+  _runningTimer(ent) {
+    const time = (value) => new Date(value || NaN).getTime();
+    const sensor = ent.timerSensor && this._hass.states[ent.timerSensor];
+    const end = time(sensor && sensor.state);
+    if (Number.isNaN(end)) return undefined;
+    return ent.timers.find((timer) => {
+      const length = Number(timer.h) * 3600000;
+      if (!length) return false;
+      const pressed = this._hass.states[timer.id];
+      return [sensor.last_changed, pressed && pressed.state].some(
+        (start) => Math.abs(end - time(start) - length) < 10000
+      );
+    });
+  }
+
   // ---- render ----------------------------------------------------------
 
+  // Every render replaces the markup, and with it the element that had the focus: a
+  // keyboard user was sent back to the top of the page by each press.
   _render() {
+    const active = this.shadowRoot && this.shadowRoot.activeElement;
+    const attr = active && [...active.attributes].find((a) => a.name.startsWith("data-"));
+    this._draw();
+    if (!attr) return;
+    const again = [...this._body.querySelectorAll(`[${attr.name}]`)].find(
+      (el) => el.tagName === active.tagName && el.getAttribute(attr.name) === attr.value
+    );
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  _draw() {
     if (!this._hass || !this._config) return;
     const ent = this._discover();
     const fan = this._hass.states[ent.fan];
@@ -329,132 +383,16 @@ class RfFanCard extends HTMLElement {
       return;
     }
 
-    // speed: segmented for few speeds, slider for many
-    let speedHtml;
-    if (count <= 10) {
-      let segs = "";
-      for (let i = 1; i <= count; i++) {
-        segs += `<button class="seg ${i <= index ? "on" : ""}" data-speed="${i}" title="${L.speed} ${i}"></button>`;
-      }
-      speedHtml = `<div class="speed">${segs}</div>`;
-    } else {
-      speedHtml = `<div class="speed"><input class="slider" type="range" min="0" max="100" step="1" value="${pct || 0}" data-slider/></div>`;
-    }
-
-    const rows = [];
-    if (ent.light) {
-      const l = this._hass.states[ent.light];
-      const lit = l && l.state === "on";
-      rows.push(`<button class="chip ${lit ? "active amber" : ""}" data-act="light"><ha-icon icon="mdi:lightbulb${lit ? "" : "-outline"}"></ha-icon><span>${L.light}</span></button>`);
-    }
-    if (ent.sound) {
-      const s = this._hass.states[ent.sound];
-      const son = s && s.state === "on";
-      rows.push(`<button class="chip ${son ? "active" : ""}" data-act="sound"><ha-icon icon="mdi:volume-${son ? "high" : "off"}"></ha-icon><span>${L.sound}</span></button>`);
-    }
-
-    // Brightness. Offered only when the light really has +/- keys behind it, which
-    // is exactly when the entity declares `ColorMode.BRIGHTNESS`; on a remote with
-    // a bare on/off lamp key the entity declares `ColorMode.ONOFF` and there is
-    // nothing to drive. A slider that moves nothing is the failure the entity side
-    // takes care to avoid, and the card must not reintroduce it.
-    let brightRow = "";
-    if (ent.light) {
-      const l = this._hass.states[ent.light];
-      const modes = (l && l.attributes.supported_color_modes) || [];
-      if (modes.includes("brightness")) {
-        // Off means no brightness attribute at all, so the slider rests at the
-        // bottom; moving it from there turns the lamp on at that level, which is
-        // what the same slider does in the standard more-info dialog.
-        const level = (l && l.attributes.brightness) || 1;
-        brightRow = `<div class="crow"><ha-icon icon="mdi:brightness-6"></ha-icon><input class="slider" type="range" min="1" max="255" step="1" value="${level}" data-bright aria-label="${esc(L.brightness)}"/></div>`;
-      }
-    }
-
-    let colorRow = "";
-    if (ent.color) {
-      const c = this._hass.states[ent.color];
-      const opts = (c && c.attributes.options) || [];
-      const cur = c && c.state;
-      // The select declares itself unavailable while the lamp is off, and it is
-      // right to: @elmr91 measured his remote doing the same thing — pressing a
-      // colour key with the lamp off changes nothing (#29). So the row says so,
-      // rather than rendering as usual and swallowing every press in silence. The
-      // card does not decide this for itself; it repeats what the entity declares.
-      const inert = !c || cur === "unavailable";
-      const tint = (i) => (i === 0 ? "var(--rf-fan-tint-low, #f5a623)" : i === opts.length - 1 ? "var(--rf-fan-tint-high, #3391e6)" : "var(--rf-fan-accent, var(--primary-color))");
-      const segsC = opts
-        .map((o, i) => `<button class="cseg ${o === cur ? "active" : ""}"${inert ? " disabled" : ""} style="${o === cur ? `background:${tint(i)};color:var(--text-primary-color, #fff)` : ""}" data-color="${esc(o)}">${esc(L.color(o))}</button>`)
-        .join("");
-      // Three named positions was the only case this row was ever drawn for. Past
-      // four, the labels are bare numbers and the segments have to give up padding
-      // to stay on one line in a half-width dashboard column.
-      const csegs = `<div class="csegs${opts.length > 4 ? " many" : ""}${inert ? " inert" : ""}"${inert ? ` title="${esc(L.colorNeedsLamp)}" aria-disabled="true"` : ""}>${segsC}</div>`;
-      colorRow = `<div class="crow"><ha-icon icon="mdi:thermometer-lines"></ha-icon>${csegs}${ent.calibrate ? `<button class="mini" data-act="calibrate" title="${L.recalibrate}"><ha-icon icon="mdi:crosshairs-gps"></ha-icon></button>` : ""}</div>`;
-    }
-
-    const feat = fan.attributes.supported_features || 0;
-    const modeChips = [];
-    if (feat & FEATURE_DIRECTION) {
-      const dir = fan.attributes.direction;
-      modeChips.push(
-        `<button class="chip ${dir !== "reverse" ? "active" : ""}" data-dir="forward"><ha-icon icon="mdi:rotate-right"></ha-icon><span>${L.forward}</span></button>`,
-        `<button class="chip ${dir === "reverse" ? "active" : ""}" data-dir="reverse"><ha-icon icon="mdi:rotate-left"></ha-icon><span>${L.reverse}</span></button>`
-      );
-    }
-    if (feat & FEATURE_PRESET_MODE) {
-      const preset = fan.attributes.preset_mode;
-      // One chip per preset the entity declares, rather than the historical pair: a
-      // remote whose airflow key comes in levels offers `natural 1 … natural N`
-      // (#61). The level number is the only part of a label that is not translated.
-      const modes = fan.attributes.preset_modes || ["normal", "natural"];
-      modeChips.push(
-        ...modes.map((mode) => {
-          const level = /^natural (\d+)$/.exec(mode);
-          const label =
-            mode === "normal" ? L.normal : level ? `${L.natural} ${level[1]}` : L.natural;
-          const icon = mode === "normal" ? "mdi:fan" : "mdi:weather-windy";
-          // An unknown preset reads as `normal`, which is what the pair of chips
-          // did before there was a menu to read.
-          const active = preset === mode || (mode === "normal" && !preset);
-          return `<button class="chip ${active ? "active" : ""}" data-preset="${esc(mode)}"><ha-icon icon="${icon}"></ha-icon><span>${esc(label)}</span></button>`;
-        })
-      );
-    }
-
-    // One chip per free-form key, labelled with its own name -- which is the user's,
-    // so the card gains no string to translate.
-    const extraChips = (ent.extras || [])
-      .map((x) => {
-        const st = this._hass.states[x.id];
-        const label = (st && st.attributes && st.attributes.friendly_name) || x.id;
-        return `<button class="chip" data-extra="${esc(x.id)}">${esc(label)}</button>`;
-      })
-      .join("");
-
-    let timerRow = "";
-    if (ent.timers.length) {
-      timerRow = `<div class="timers">` + ent.timers
-        .map((t) => `<button class="chip" data-timer="${esc(t.id)}"><ha-icon icon="mdi:timer-outline"></ha-icon><span>${t.h ? `${esc(t.h)}h` : esc(this._hass.states[t.id]?.attributes?.friendly_name || t.id)}</span></button>`)
-        .join("") + `</div>`;
-    }
-
-    let timerLine = "";
-    if (ent.timerSensor) {
-      const ts = this._hass.states[ent.timerSensor];
-      if (ts && ts.state !== "unknown" && ts.state !== "unavailable") {
-        const disp = this._hass.formatEntityState ? this._hass.formatEntityState(ts) : ts.state;
-        timerLine = `<div class="timerline"><ha-icon icon="mdi:timer-sand"></ha-icon><span>${esc(disp)}</span></div>`;
-      }
-    }
-
-    this._body.innerHTML = `
-      <div class="head">
-        <div class="title">${esc(name)}</div>
-        <div class="state ${on ? "on" : ""}">${esc(on ? (index > 0 ? `${L.speed} ${index}/${count}` : L.on) : L.off)}</div>
-      </div>
-      <div class="hero">
-        <svg viewBox="0 0 100 100" class="fan ${on ? "on" : "off"} ${compact ? "compact" : ""}${spinBack ? " reverse" : ""}" style="--spin-dur:${spinDur}s" data-act="power" role="button" tabindex="0" aria-label="${esc(L.on)}/${esc(L.off)}">
+    const light = ent.light && this._hass.states[ent.light];
+    const lit = Boolean(light && light.state === "on");
+    const lampIcon = `<ha-icon icon="mdi:lightbulb${lit ? "" : "-outline"}"></ha-icon>`;
+    const holdHint = ent.lightState ? ` title="${esc(L.holdHint)}"` : "";
+    const sound = ent.sound && this._hass.states[ent.sound];
+    const soundOn = Boolean(sound && sound.state === "on");
+    const slider = `<div class="speed"><input class="slider" type="range" min="0" max="100" step="1" value="${pct || 0}" data-slider aria-label="${esc(L.speed)}"/></div>`;
+    const steps = Array.from({ length: count }, (_, i) => i + 1);
+    const fanSvg = `
+        <svg viewBox="0 0 100 100" class="fan ${on ? "on" : "off"} ${compact ? "compact" : ""}${spinBack ? " reverse" : ""}" style="--spin-dur:${spinDur}s" data-act="power" ${compact ? `role="button" tabindex="0" aria-label="${esc(L.on)}/${esc(L.off)}"` : 'aria-hidden="true"'}>
           <defs>
             <radialGradient id="rfDisc" cx="50%" cy="42%" r="62%">
               <stop offset="0%" stop-color="var(--rf-fan-accent, var(--primary-color))" stop-opacity="0.22"/>
@@ -465,16 +403,186 @@ class RfFanCard extends HTMLElement {
           <g class="blades">${blades}</g>
           <circle class="hub" cx="50" cy="50" r="7.5"/>
           <circle class="hub2" cx="50" cy="50" r="3"/>
-        </svg>
+        </svg>`;
+
+    if (compact) {
+      const segs = steps
+        .map((i) => `<button class="seg ${i <= index ? "on" : ""}" data-speed="${i}" title="${L.speed} ${i}"></button>`)
+        .join("");
+      const chips = [];
+      if (ent.light) {
+        chips.push(`<button class="chip ${lit ? "active amber" : ""}" data-act="light">${lampIcon}<span>${L.light}</span></button>`);
+      }
+      if (ent.sound) {
+        chips.push(`<button class="chip ${soundOn ? "active" : ""}" data-act="sound"><ha-icon icon="mdi:volume-${soundOn ? "high" : "off"}"></ha-icon><span>${L.sound}</span></button>`);
+      }
+      this._body.innerHTML = `
+      <div class="head">
+        <div class="title">${esc(name)}</div>
+        <div class="state ${on ? "on" : ""}">${esc(on ? (index > 0 ? `${L.speed} ${index}/${count}` : L.on) : L.off)}</div>
       </div>
-      ${speedHtml}
-      ${rows.length ? `<div class="chips">${rows.join("")}</div>` : ""}
-      ${compact ? "" : brightRow}
-      ${compact ? "" : colorRow}
-      ${compact || !modeChips.length ? "" : `<div class="chips">${modeChips.join("")}</div>`}
-      ${compact || !extraChips ? "" : `<div class="chips extras">${extraChips}</div>`}
-      ${compact ? "" : timerLine}
-      ${compact ? "" : timerRow}
+      <div class="hero">${fanSvg}
+      </div>
+      ${count <= 10 ? `<div class="speed">${segs}</div>` : slider}
+      ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}
+    `;
+      return;
+    }
+
+    // Full layout. What is used every day comes first and stays in sight: power,
+    // speed, lamp and its colour, timer. What is set once a season is folded under
+    // "Settings", whose line says how it is set.
+    //
+    // One choice among several. `aria-pressed` carries the selection, which until
+    // 2.4.0 only the colour did.
+    const opt = (data, label, active, extra = "") =>
+      `<button class="opt ${active ? "active" : ""}" ${data} aria-pressed="${active}"${extra}>${esc(label)}</button>`;
+    const row = (label, body) =>
+      `<div class="row"><span class="rlabel">${esc(label)}</span><div class="opts" role="group" aria-label="${esc(label)}">${body}</div></div>`;
+
+    const speedHtml =
+      count <= 10
+        ? `<div class="speeds" role="group" aria-label="${esc(L.speed)}">${steps
+            .map(
+              (i) =>
+                `<button class="step ${i === index ? "current" : i < index ? "below" : ""}" data-speed="${i}" aria-label="${esc(L.speed)} ${i}" aria-pressed="${i === index}">${i}</button>`
+            )
+            .join("")}</div>`
+        : slider;
+
+    const lampBtn = ent.light
+      ? `<button class="lamp ${lit ? "active" : ""}" data-act="light" aria-pressed="${lit}"${holdHint}>${lampIcon}<span>${esc(light && light.state === "off" ? L.lightOff : L.light)}</span></button>`
+      : "";
+
+    // Brightness. Offered only when the light really has +/- keys behind it, which
+    // is exactly when the entity declares `ColorMode.BRIGHTNESS`; on a remote with
+    // a bare on/off lamp key the entity declares `ColorMode.ONOFF` and there is
+    // nothing to drive. A slider that moves nothing is the failure the entity side
+    // takes care to avoid, and the card must not reintroduce it.
+    let brightRow = "";
+    if (((light && light.attributes.supported_color_modes) || []).includes("brightness")) {
+      // Off means no brightness attribute at all, so the slider rests at the
+      // bottom; moving it from there turns the lamp on at that level, which is
+      // what the same slider does in the standard more-info dialog.
+      const level = light.attributes.brightness || 1;
+      brightRow = `<div class="crow"><ha-icon icon="mdi:brightness-6"></ha-icon><input class="slider" type="range" min="1" max="255" step="1" value="${level}" data-bright aria-label="${esc(L.brightness)}"/></div>`;
+    }
+
+    let colours = "";
+    let manyColours = false;
+    if (ent.color) {
+      const c = this._hass.states[ent.color];
+      const opts = (c && c.attributes.options) || [];
+      const cur = c && c.state;
+      manyColours = opts.length > 4;
+      // The select declares itself unavailable while the lamp is off, and it is
+      // right to: @elmr91 measured his remote doing the same thing — pressing a
+      // colour key with the lamp off changes nothing (#29). Beside a button that
+      // reads "Light off", the row is simply not there, and comes with the lamp.
+      // Unavailable for any other reason, it stays and says why, rather than
+      // swallowing every press in silence. The card decides neither for itself; it
+      // repeats what the entity declares.
+      const inert = !c || cur === "unavailable";
+      if (!(inert && light && light.state === "off")) {
+        const segs = opts
+          .map((o) => `<button class="cseg ${o === cur ? "active" : ""}"${inert ? " disabled" : ""} data-color="${esc(o)}" aria-pressed="${o === cur}">${esc(L.color(o))}</button>`)
+          .join("");
+        // Past four, the labels are bare numbers and the segments have to give up
+        // padding to stay on one line in a half-width dashboard column.
+        colours = `<div class="csegs${manyColours ? " many" : ""}${inert ? " inert" : ""}" role="group" aria-label="${esc(L.colour)}"${inert ? ` title="${esc(L.colorNeedsLamp)}" aria-disabled="true"` : ""}>${segs}</div>`;
+      }
+    }
+    // Three positions sit beside the lamp; five or more need the width of the card.
+    const lampRow =
+      lampBtn || colours
+        ? `<div class="lamprow">${lampBtn}${manyColours ? "" : colours}</div>${manyColours ? colours : ""}`
+        : "";
+
+    const running = this._runningTimer(ent);
+    const timerRow = ent.timers.length
+      ? row(
+          L.timer,
+          ent.timers
+            .map((timer) =>
+              opt(
+                `data-timer="${esc(timer.id)}"`,
+                timer.h ? `${timer.h} h` : this._hass.states[timer.id]?.attributes?.friendly_name || timer.id,
+                timer === running
+              )
+            )
+            .join("")
+        )
+      : "";
+
+    const settings = [];
+    const summary = [];
+    const feat = fan.attributes.supported_features || 0;
+    if (feat & FEATURE_DIRECTION) {
+      const back = fan.attributes.direction === "reverse";
+      settings.push(row(L.direction, opt('data-dir="forward"', L.forward, !back) + opt('data-dir="reverse"', L.reverse, back)));
+      summary.push(back ? L.reverse : L.forward);
+    }
+    if (feat & FEATURE_PRESET_MODE) {
+      const preset = fan.attributes.preset_mode;
+      // One button per preset the entity declares, rather than the historical pair: a
+      // remote whose airflow key comes in levels offers `natural 1 … natural N` (#61).
+      const modes = fan.attributes.preset_modes || ["normal", "natural"];
+      settings.push(
+        row(
+          L.airflow,
+          modes
+            // An unknown preset reads as `normal`, which is what the pair of chips
+            // did before there was a menu to read.
+            .map((mode) =>
+              opt(`data-preset="${esc(mode)}"`, this._presetLabel(mode), preset === mode || (mode === "normal" && !preset))
+            )
+            .join("")
+        )
+      );
+      summary.push(this._presetLabel(preset));
+    }
+    if (ent.sound) {
+      settings.push(row(L.sound, opt('data-sound="off"', L.soundOff, !soundOn) + opt('data-sound="on"', L.soundOn, soundOn)));
+      summary.push(soundOn ? L.soundIsOn : L.soundIsOff);
+    }
+    // One button per free-form key, labelled with its own name -- which is the
+    // user's, so the card gains no string to translate.
+    const extras = (ent.extras || []).map((x) => {
+      const st = this._hass.states[x.id];
+      const label = (st && st.attributes && st.attributes.friendly_name) || x.id;
+      return `<button class="plain" data-extra="${esc(x.id)}">${esc(label)}</button>`;
+    });
+    if (ent.color && ent.calibrate) {
+      extras.push(`<button class="plain" data-act="calibrate">${esc(L.recalibrate)}</button>`);
+    }
+    if (extras.length) settings.push(`<div class="plains">${extras.join("")}</div>`);
+
+    const open = Boolean(this._open);
+    const settingsHtml = settings.length
+      ? `<div class="settings">
+        <button class="fold" data-act="settings" aria-expanded="${open}" aria-controls="rf-settings">
+          <span>${esc(L.settings)}</span><span class="summary">${open ? "" : esc(summary.join(" · "))}</span>
+          <ha-icon icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon>
+        </button>
+        <div class="panel" id="rf-settings"${open ? "" : " hidden"}>${settings.join("")}</div>
+      </div>`
+      : "";
+
+    this._body.innerHTML = `
+      <div class="full ${on ? "" : "off"}">
+        <div class="top">${fanSvg}
+          <div class="who">
+            <div class="title">${esc(name)}</div>
+            <div class="state">${esc(this._status(false))}</div>
+          </div>
+          <button class="power ${on ? "active" : ""}" data-act="power" aria-label="${esc(L.on)}/${esc(L.off)}" aria-pressed="${on}"><ha-icon icon="mdi:power"></ha-icon></button>
+        </div>
+        ${speedHtml}
+        ${lampRow}
+        ${brightRow}
+        ${timerRow}
+        ${settingsHtml}
+      </div>
     `;
   }
 
@@ -493,11 +601,14 @@ class RfFanCard extends HTMLElement {
     this._body.addEventListener("click", (e) => this._onClick(e));
     this._body.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
+      // A real button already turns the key into a click; handling it here as well
+      // could send the code twice, and a toggle sent twice does nothing.
+      if (e.target.closest("button")) return;
       if (e.target.closest("[data-act='tileinfo']")) {
         e.preventDefault();
         this._onTileTap();
       } else if (e.target.closest("[data-act='power']")) {
-        // The full and compact fan picture is a role="button" with a tabindex, so
+        // The compact fan picture is a role="button" with a tabindex, so
         // it takes focus; without this the power was out of reach of a keyboard.
         e.preventDefault();
         this._call("fan", "toggle", { entity_id: this._discover().fan });
@@ -561,6 +672,11 @@ class RfFanCard extends HTMLElement {
   // time a running timer ends. An end time rather than the time left, because the
   // card only re-renders on a state change and an end time needs no clock.
   _tileSub() {
+    return this._status(true);
+  }
+
+  /** `withPreset`: the full card says the preset on its Settings line instead. */
+  _status(withPreset) {
     const L = this._labels();
     const ent = this._discover();
     const fan = this._hass.states[ent.fan];
@@ -568,10 +684,7 @@ class RfFanCard extends HTMLElement {
     const { count, index } = this._speedInfo(fan);
     const parts = [index > 0 ? `${L.speed} ${index}/${count}` : L.on];
     const preset = fan.attributes.preset_mode;
-    if (preset && preset !== "normal") {
-      const level = /^natural (\d+)$/.exec(preset);
-      parts.push(level ? `${L.natural} ${level[1]}` : preset === "natural" ? L.natural : preset);
-    }
+    if (withPreset && preset && preset !== "normal") parts.push(this._presetLabel(preset));
     const ts = ent.timerSensor && this._hass.states[ent.timerSensor];
     const end = ts && new Date(ts.state);
     if (end && !Number.isNaN(end.getTime())) {
@@ -672,8 +785,13 @@ class RfFanCard extends HTMLElement {
       this._held = false;
       return;
     }
-    const t = e.target.closest("[data-act],[data-speed],[data-color],[data-dir],[data-preset],[data-timer],[data-tspeed],[data-extra]");
+    const t = e.target.closest("[data-act],[data-speed],[data-color],[data-dir],[data-preset],[data-timer],[data-tspeed],[data-extra],[data-sound]");
     if (!t) return;
+    if (t.dataset.act === "settings") {
+      this._open = !this._open;
+      this._render();
+      return;
+    }
     const ent = this._discover();
     if (t.dataset.extra) this._call("button", "press", { entity_id: t.dataset.extra });
     else if (t.dataset.act === "power") this._call("fan", "toggle", { entity_id: ent.fan });
@@ -686,6 +804,7 @@ class RfFanCard extends HTMLElement {
       const { step } = this._speedInfo(this._hass.states[ent.fan]);
       this._call("fan", "set_percentage", { entity_id: ent.fan, percentage: Math.round(Number(t.dataset.speed) * step) });
     } else if (t.dataset.act === "light" && ent.light) this._call("light", "toggle", { entity_id: ent.light });
+    else if (t.dataset.sound && ent.sound) this._call("switch", `turn_${t.dataset.sound}`, { entity_id: ent.sound });
     else if (t.dataset.act === "sound" && ent.sound) this._call("switch", "toggle", { entity_id: ent.sound });
     else if (t.dataset.color && ent.color) {
       // `disabled` covers a real browser; this covers everything else that can
@@ -755,15 +874,68 @@ class RfFanCard extends HTMLElement {
       .seg { flex:1; height:12px; border:none; border-radius:6px; background: var(--divider-color); cursor:pointer; padding:0; }
       .seg.on { background: var(--rf-fan-accent, var(--primary-color)); }
       .slider { flex:1; accent-color: var(--rf-fan-accent, var(--primary-color)); }
+      /* Full layout. Selected states are a tint under the theme's own text colour:
+         white on the accent, or on amber, was hard to read. Only the power button and
+         the current speed are solid, darkened a little for the same reason. */
+      .full { --rf-accent: var(--rf-fan-accent, var(--primary-color));
+              --rf-solid: color-mix(in srgb, var(--rf-accent) 78%, black);
+              --rf-tint: color-mix(in srgb, var(--rf-accent) 22%, var(--card-background-color));
+              --rf-lamp: color-mix(in srgb, var(--rf-fan-light, #f5a623) 38%, var(--card-background-color));
+              display:flex; flex-direction:column; gap:12px; }
+      .full button { font-family:inherit; font-size:14px; font-weight:500; border:none; border-radius:10px; padding:0 8px;
+              background: var(--divider-color); color: var(--primary-text-color); cursor:pointer;
+              transition: filter .15s ease, transform .1s ease, background .2s ease; }
+      .full button:hover { filter: brightness(1.06); }
+      .full button:active { transform: scale(.97); }
+      .full button:focus-visible { outline:2px solid var(--rf-accent); outline-offset:2px; }
+      .top { display:flex; align-items:center; gap:14px; }
+      .full .fan { flex:none; width:60px; height:60px; filter:none; }
+      .full.off .fan .disc { fill: var(--divider-color); }
+      .full.off .fan .hub2 { fill: var(--disabled-text-color); }
+      .who { flex:1; min-width:0; }
+      .who .title { line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .who .state { font-size:14px; line-height:20px; }
+      .full .power { flex:none; display:grid; place-items:center; width:48px; height:48px; padding:0; border-radius:50%; }
+      .full .power.active, .full .step.current { background: var(--rf-solid); color: var(--text-primary-color, #fff); }
+      .speeds { display:flex; gap:6px; }
+      .full .step { flex:1 1 0; min-width:0; height:48px; padding:0; font-size:16px; }
+      .full .step.below, .full .opt.active { background: var(--rf-tint); }
+      .full .speed { margin:0; height:48px; align-items:center; }
+      .lamprow { display:flex; gap:6px; }
+      .full .lamp { flex:1 1 0; min-width:0; height:48px; display:flex; align-items:center; justify-content:center; gap:8px;
+              -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
+      .full .lamp ha-icon { --mdc-icon-size:22px; }
+      .full .lamp.active, .full .cseg.active { background: var(--rf-lamp); color: var(--primary-text-color); }
+      /* The row clips its corners, and would clip an outline drawn outside too. */
+      .full .cseg:focus-visible { outline-offset:-2px; }
+      .full .csegs { flex:2.1 1 0; min-width:0; gap:2px; }
+      .full > .csegs { flex:none; }
+      .full .cseg { flex:1 1 0; min-width:0; height:48px; padding:0 2px; border-radius:0; border:none; }
+      .full .crow { margin:0; min-height:44px; }
+      .row { display:flex; align-items:center; gap:6px; }
+      .rlabel { flex:none; width:92px; font-size:14px; color: var(--secondary-text-color); }
+      .opts { flex:1; min-width:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(40px, 1fr)); gap:6px; }
+      .panel .opts { grid-template-columns:repeat(auto-fit, minmax(88px, 1fr)); }
+      .full .opt { min-height:44px; padding:0 4px; }
+      .settings { margin:0 -16px -16px; padding:0 16px; border-top:1px solid var(--divider-color); }
+      .full .fold { width:100%; height:52px; display:flex; align-items:center; gap:10px; padding:0; background:none; }
+      .fold ha-icon { flex:none; color: var(--secondary-text-color); --mdc-icon-size:20px; }
+      .summary { flex:1; min-width:0; text-align:right; font-weight:400; color: var(--secondary-text-color);
+              overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .panel { display:flex; flex-direction:column; gap:8px; padding-bottom:16px; }
+      .panel[hidden] { display:none; }
+      .plains { display:flex; flex-wrap:wrap; gap:8px; }
+      .full .plain { flex:1 1 auto; min-height:44px; padding:0 14px; background:none; border:1px solid var(--divider-color); }
+      @media (prefers-reduced-motion: reduce) { .fan .blades, .tfan .blades { animation:none; } }
       .chips { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; }
       .chip { display:inline-flex; align-items:center; gap:6px; border:none; border-radius:18px; padding:7px 12px;
               background: var(--divider-color); color: var(--primary-text-color); cursor:pointer; font-size:.85rem; }
       .chip ha-icon { --mdc-icon-size:20px; }
       .chip.active { background: var(--rf-fan-accent, var(--primary-color)); color: var(--text-primary-color, #fff); }
       .chip.active.amber { background:var(--rf-fan-light, #f5a623); }
-      .chip, .seg, .cseg, .mini { transition: filter .15s ease, transform .1s ease, background .2s ease; }
-      .chip:hover, .seg:hover, .cseg:hover, .mini:hover { filter: brightness(1.12); }
-      .chip:active, .seg:active, .cseg:active, .mini:active, .fan:active { transform: scale(.95); }
+      .chip, .seg, .cseg { transition: filter .15s ease, transform .1s ease, background .2s ease; }
+      .chip:hover, .seg:hover, .cseg:hover { filter: brightness(1.12); }
+      .chip:active, .seg:active, .cseg:active, .fan:active { transform: scale(.95); }
       .crow { display:flex; align-items:center; gap:8px; margin:8px 0; }
       .crow > ha-icon { color: var(--secondary-text-color); --mdc-icon-size:20px; }
       .csegs { display:flex; flex:1; gap:0; border-radius:10px; overflow:hidden; }
@@ -772,16 +944,9 @@ class RfFanCard extends HTMLElement {
       .cseg:last-child { border-right:none; }
       .cseg.active { background: var(--rf-fan-accent, var(--primary-color)); color: var(--text-primary-color,#fff); }
       .csegs.many .cseg { padding:8px 1px; font-size:.75rem; }
-      .chips.extras { flex-wrap:wrap; }
-      .chips.extras .chip { flex:0 1 auto; }
       .csegs.inert .cseg { opacity:.45; cursor:not-allowed; }
       .csegs.inert .cseg:hover { filter:none; }
       .csegs.inert .cseg:active { transform:none; }
-      .mini { border:none; background: var(--divider-color); border-radius:10px; padding:8px; cursor:pointer; color: var(--secondary-text-color); }
-      .timers { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
-      .timers .chip { flex:1; justify-content:center; }
-      .timerline { display:flex; align-items:center; gap:6px; margin:8px 0 2px; color: var(--secondary-text-color); font-size:.85rem; }
-      .timerline ha-icon { --mdc-icon-size:18px; }
       .warn { color: var(--error-color); padding:12px; }
     `;
   }
