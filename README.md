@@ -12,7 +12,7 @@ it. You teach Home Assistant your own remote, one button at a time, and it
 replays those buttons for you.
 
 <p align="center">
-  <img src="docs/images/card.png" width="460" alt="The bundled RF Fan card: a six-speed fan running at speed 4, with buttons for light, sound, colour temperature, direction, natural airflow and 1, 2, 4 and 8 hour timers">
+  <img src="docs/images/card.png" width="460" alt="The bundled RF Fan card: a six-speed fan running at speed 4, with a power button, numbered speeds, the lamp and its colour, 1, 2, 4 and 8 hour timers, and a folded Settings line">
   &nbsp;&nbsp;
   <img src="custom_components/esphome_rf_fan/brand/icon@2x.png" width="120" alt="RF Fan icon">
 </p>
