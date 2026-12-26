@@ -5,4 +5,4 @@ pytest>=8
 #   pip install --dry-run --no-deps --report - pytest-homeassistant-custom-component==X
 pytest-homeassistant-custom-component==0.13.375
 # Not pinned by phcc: habluetooth 10 dropped util.recover_adapter, which its fixtures patch.
-habluetooth==9.0.0
+habluetooth==10.0.1
