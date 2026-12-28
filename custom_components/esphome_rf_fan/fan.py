@@ -214,6 +214,11 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
         self._timer_unsub = async_dispatcher_connect(
             self.hass, self._timer_elapsed_signal(), self._on_timer_elapsed
         )
+        if self._runtime.timer_lapsed_while_down and self._is_on:
+            # The sensor was restored first (see `timer_lapsed_while_down`). The
+            # first state is written once this returns.
+            self._is_on = False
+            self._percentage = 0
 
     @property
     def extra_restore_state_data(self) -> ExtraStoredData:

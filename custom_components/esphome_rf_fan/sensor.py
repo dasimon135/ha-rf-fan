@@ -81,6 +81,11 @@ class RfFanTimerSensor(RfFanBaseEntity, RestoreEntity, SensorEntity):
             parsed = dt_util.parse_datetime(last_state.state)
             if parsed is not None and parsed > dt_util.utcnow():
                 self._runtime.timer_ends_at = parsed
+            elif parsed is not None:
+                # It ran out while Home Assistant was down, and the fan stopped
+                # then. Said both ways, since either entity may be added first.
+                self._runtime.timer_lapsed_while_down = True
+                async_dispatcher_send(self.hass, self._timer_elapsed_signal())
         self._signal_unsub = async_dispatcher_connect(
             self.hass, self._timer_signal(), self._on_timer_changed
         )
