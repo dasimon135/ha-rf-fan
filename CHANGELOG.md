@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Learning on a raw-timings gateway now refuses a key that is already learned.**
+  Two captures of one key never have the same timings, and duplicates were compared
+  as written, so the repeat of a held key was stored for the next action without a
+  word. Home Assistant then sent the first key when asked for the second, and stopped
+  following both on the remote. Captures are now compared by shape, in guided
+  learning, in pasted codes and in a declaration. For the same reason the capture
+  kept after a press is now the key heard most often, where it used to be the first
+  frame received, noise included.
+- **A sleep timer that runs out while Home Assistant is stopped now turns the fan
+  off.** After a restart or an update that straddled the switch-off time, the fan
+  stayed `on` for good while the real one had stopped.
+- **A fan added back after the last one was removed gets its card again.** Removing
+  the last fan takes the card's dashboard resource with it, and only a restart
+  brought it back: the new fan showed "Custom element doesn't exist" until then.
+- **Removing a fan removes its "gateway service missing" repair.** It stayed in the
+  repairs list until the next restart, about a fan that no longer existed.
+
+### Changed
+
+- The CI workflows state their read-only permissions.
+
 ## [2.4.0] - 2026-12-26
 
 ### The full card puts what you use every day first

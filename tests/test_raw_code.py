@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 
 import pytest
-from raw_code import RawMatcher, raw_duration
+from raw_code import RawMatcher, raw_duration, same_code
 
 ONE = "110100101100111000101011010011"
 TWO = "110100101100111000101101010101"
@@ -123,3 +123,22 @@ def test_duration_counts_marks_and_spaces() -> None:
     """In seconds, and zero for a code that has no timings."""
     assert raw_duration("raw:1000,-2000,500") == pytest.approx(0.0035)
     assert raw_duration("1:0101") == 0
+
+
+def test_two_captures_of_one_key_are_the_same_code() -> None:
+    """Their timings differ, so the strings do: the shape is what is compared."""
+    first = capture(*[ONE] * 4, seed=11)
+    second = capture(*[ONE] * 4, seed=12)
+
+    assert first != second
+    assert same_code(first, second)
+
+
+def test_captures_of_two_keys_are_different_codes() -> None:
+    assert not same_code(capture(*[ONE] * 4, seed=11), capture(*[TWO] * 4, seed=12))
+
+
+def test_codes_that_are_not_raw_are_compared_as_written() -> None:
+    assert same_code("1:0101", "1:0101")
+    assert not same_code("1:0101", "1:0110")
+    assert not same_code("1:0101", capture(*[ONE] * 4, seed=11))

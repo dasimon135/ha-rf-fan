@@ -59,6 +59,7 @@ try:  # Home Assistant runtime: relative import within the package
         speed_action,
         timer_action,
     )
+    from .raw_code import same_code
 except ImportError:  # pragma: no cover - tests: top-level import via conftest
     from const import (
         ACTION_FAN_NATURAL,
@@ -114,6 +115,7 @@ except ImportError:  # pragma: no cover - tests: top-level import via conftest
         speed_action,
         timer_action,
     )
+    from raw_code import same_code
 
 
 def split_actions(
@@ -274,17 +276,18 @@ def validate_codes(
     optional_list = list(optional)
     optional_set = set(optional_list)
     errors: dict[str, str] = {}
-    seen: set[str] = {code for code in taken if code}
+    seen: list[str] = [code for code in taken if code]
     for action in dict.fromkeys([*required, *optional_list]):
         code = codes.get(action)
         if not code:
             if action not in optional_set:
                 errors[action] = "required"
             continue
-        if code in seen:
+        # By shape for raw captures: see `same_code`.
+        if any(same_code(known, code) for known in seen):
             errors[action] = "duplicate_code"
             continue
-        seen.add(code)
+        seen.append(code)
     return errors
 
 
@@ -543,16 +546,18 @@ def pick_best_code(frames: list[str]) -> str | None:
     briefly), while ambient 433 MHz noise produces random, non-repeating frames.
     Returning the modal frame filters out that noise. Ties break to the earliest
     frame seen. Returns None if no frames were captured.
+
+    Raw captures of one key are counted together (see `same_code`): no two of them
+    are the same string, so counted as written the first frame always won, noise
+    included.
     """
-    if not frames:
-        return None
-    counts: dict[str, int] = {}
+    groups: list[list[str]] = []
     for frame in frames:
-        counts[frame] = counts.get(frame, 0) + 1
-    best: str | None = None
-    best_count = 0
-    for frame in frames:
-        if counts[frame] > best_count:
-            best = frame
-            best_count = counts[frame]
-    return best
+        for group in groups:
+            if same_code(group[0], frame):
+                group.append(frame)
+                break
+        else:
+            groups.append([frame])
+    # `max` keeps the first of equals, which is the earliest group.
+    return max(groups, key=len)[0] if groups else None

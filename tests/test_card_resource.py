@@ -228,3 +228,41 @@ async def test_copies_that_already_exist_are_cleaned_up(hass: HomeAssistant) -> 
 
     ours = [item for item in _resources(hass) if item["url"].startswith(CARD_URL)]
     assert len(ours) == 1, f"the extra copies were left behind: {ours}"
+
+
+async def test_a_fan_added_back_after_the_last_one_left_gets_the_card_again(
+    hass: HomeAssistant,
+) -> None:
+    """Removing the last fan takes the resource, and nothing brought it back.
+
+    The registration only ran when Home Assistant loaded the integration, which
+    happens once per run. Someone who deleted their only fan to start over got
+    "Custom element doesn't exist" on the new one until the next restart.
+    """
+    assert await async_setup_component(hass, "lovelace", {})
+    entry, _calls = await _setup_full(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [item for item in _resources(hass) if item["url"].startswith(CARD_URL)] == []
+
+    again = full_entry(hass)
+    assert await hass.config_entries.async_setup(again.entry_id)
+    await hass.async_block_till_done()
+
+    ours = [item for item in _resources(hass) if item["url"].startswith(CARD_URL)]
+    assert len(ours) == 1, "the new fan has no card to show"
+
+
+async def test_a_fan_added_back_respects_the_opt_out(hass: HomeAssistant) -> None:
+    """The card file stays served, but nothing is written to the resource list."""
+    assert await async_setup_component(hass, "lovelace", {})
+    entry, _calls = await _setup_full(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    again = full_entry(hass)
+    hass.config_entries.async_update_entry(again, options={CONF_DISABLE_CARD: True})
+    assert await hass.config_entries.async_setup(again.entry_id)
+    await hass.async_block_till_done()
+
+    assert [item for item in _resources(hass) if item["url"].startswith(CARD_URL)] == []

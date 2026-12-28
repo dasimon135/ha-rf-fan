@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# The jobs only read the repository. Stated here so that a change of the
+# repository default cannot hand a third-party action a write token.
+permissions:
+  contents: read
+
 jobs:
   ruff:
     name: ruff

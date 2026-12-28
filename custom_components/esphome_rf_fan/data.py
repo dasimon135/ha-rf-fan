@@ -33,6 +33,10 @@ class RfFanRuntimeData:
     light_on: bool | None = None
     # Assumed switch-off time recorded by the sleep-timer buttons.
     timer_ends_at: datetime | None = None
+    # The restored switch-off time had passed: the timer ran out while Home
+    # Assistant was not running. Kept for the fan entity when it is added after
+    # the sensor, and so cannot hear the sensor say it.
+    timer_lapsed_while_down: bool = False
     # Codes transmitted recently -> hass.loop.time() until which their echo is
     # discarded. Keyed by code (not a single timestamp) so a remote press of a
     # DIFFERENT button right after a Home Assistant command is still honoured.

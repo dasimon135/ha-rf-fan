@@ -159,3 +159,16 @@ class RawMatcher:
             else:
                 joined.append(timing)
         return joined
+
+
+def same_code(first: str, second: str) -> bool:
+    """True when two codes are one key: the same string, or the same raw shape.
+
+    Used where a duplicate has to be refused. Two raw captures of one key are
+    never the same string, so comparing them as written lets every repeat through.
+    """
+    if first == second:
+        return True
+    if not (first.startswith(RAW_PREFIX) and second.startswith(RAW_PREFIX)):
+        return False
+    return RawMatcher((first,)).match(second) == first

@@ -95,3 +95,56 @@ async def test_a_timer_cleared_by_switching_off_does_not_stop_the_fan_later(
     state = hass.states.get(fan_id)
     assert state.state == "on"
     assert state.attributes.get("percentage") == 33
+
+
+async def test_a_timer_that_ran_out_while_home_assistant_was_down_stops_the_fan(
+    hass: HomeAssistant,
+) -> None:
+    """A restart that straddles the switch-off time left the fan `on` for good.
+
+    The restored switch-off time was in the past, so it was dropped, and the fan
+    came back with the state it had before the restart. The real one had stopped.
+    """
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    entry, _calls = await setup_full(hass)
+    fan_id = one_id(hass, "fan")
+    timer_id = next(e for e in hass.states.async_entity_ids("sensor") if "timer" in e)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    lapsed = dt_util.utcnow() - timedelta(minutes=5)
+    mock_restore_cache(
+        hass,
+        [State(fan_id, "on", {"percentage": 67}), State(timer_id, lapsed.isoformat())],
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(fan_id).state == "off"
+    assert entry.runtime_data.timer_ends_at is None
+
+
+async def test_a_timer_still_running_after_a_restart_leaves_the_fan_on(
+    hass: HomeAssistant,
+) -> None:
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    entry, _calls = await setup_full(hass)
+    fan_id = one_id(hass, "fan")
+    timer_id = next(e for e in hass.states.async_entity_ids("sensor") if "timer" in e)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ends = dt_util.utcnow() + timedelta(minutes=5)
+    mock_restore_cache(
+        hass,
+        [State(fan_id, "on", {"percentage": 67}), State(timer_id, ends.isoformat())],
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(fan_id).state == "on"
+    assert entry.runtime_data.timer_ends_at == ends
