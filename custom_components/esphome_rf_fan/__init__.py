@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from .actions import expected_unique_ids
@@ -93,7 +94,6 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     reload in three (#44).
     """
     from homeassistant.components.http import StaticPathConfig
-    from homeassistant.loader import async_get_integration
 
     card_path = Path(__file__).parent / "frontend" / "rf-fan-card.js"
     # cache_headers=False, deliberately. With it on, Home Assistant serves the file
@@ -133,10 +133,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         )
         return
 
-    integration = await async_get_integration(hass, DOMAIN)
-    # Cache-bust with the integration version from manifest.json: single source of
-    # truth, so the browser refetches the card on every release.
-    url = f"{CARD_URL}?v={integration.version}"
+    url = await _async_card_url(hass)
 
     if await _async_register_resource(hass, url):
         return
@@ -154,6 +151,37 @@ async def _async_register_card(hass: HomeAssistant) -> None:
             _async_add_module_url(hass, url)
 
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _retry)
+
+
+async def _async_card_url(hass: HomeAssistant) -> str:
+    """Return the card URL, cache-busted with the integration version.
+
+    The version comes from manifest.json: single source of truth, so the browser
+    refetches the card on every release.
+    """
+    from homeassistant.loader import async_get_integration
+
+    integration = await async_get_integration(hass, DOMAIN)
+    return f"{CARD_URL}?v={integration.version}"
+
+
+async def _async_restore_card_resource(hass: HomeAssistant) -> None:
+    """Put the card's resource back for a fan added while Home Assistant runs.
+
+    `async_setup` registers it, once per run. Removing the last fan deletes it
+    (`async_remove_entry`), so a fan created afterwards had no card until the next
+    restart. Only the resource is handled here: during startup `async_setup` is
+    already waiting for Lovelace, and it owns the module-URL fallback.
+    """
+    if any(
+        entry.options.get(CONF_DISABLE_CARD, False)
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    ):
+        return
+    try:
+        await _async_register_resource(hass, await _async_card_url(hass))
+    except Exception:  # pragma: no cover - card registration is best-effort
+        _LOGGER.warning("RF Fan: could not register the card resource", exc_info=True)
 
 
 async def _async_register_resource(hass: HomeAssistant, url: str) -> bool:
@@ -414,6 +442,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RfFanConfigEntry) -> boo
     legacy_id = async_adopt_legacy_registry(hass, entry)
     _async_remove_stale_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await _async_restore_card_resource(hass)
     if legacy_id is not None:
         # Removed last, once nothing it held is still linked to it: removing a
         # config entry deletes the entities and devices that only it owns.
@@ -430,7 +459,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     responsible and has no way to connect the two.
 
     Only when the last entry goes: one registration serves every fan.
+
+    The gateway repair goes with every entry: it names this fan, it is not
+    fixable, and only a transmission by this fan would ever have cleared it.
     """
+    ir.async_delete_issue(hass, DOMAIN, f"gateway_service_missing_{entry.entry_id}")
     if [
         other
         for other in hass.config_entries.async_entries(DOMAIN)
