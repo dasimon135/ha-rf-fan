@@ -1,11 +1,16 @@
-# Post #1 réécrit — prêt à coller (community.home-assistant.io/t/1017083)
+<!--
+The opening post of https://community.home-assistant.io/t/1017083, as it stood on 2026-12-28.
+Update the thread by editing that post, and copy any change here. Nothing here is
+posted automatically.
+-->
 
-Tout ce qui suit la ligne de séparation remplace le corps du post d'origine.
-Résumé des changements : `post-community-op-update.md`.
-
----
-
-## Introduction
+> ### 📍 News and support live on GitHub
+>
+> I maintain this integration alone and unpaid, so everything is tracked in one place: **[report a bug or ask a question](https://github.com/dasimon135/ha-rf-fan/issues/new/choose)**.
+>
+> New features are announced further down this thread, and **the Marketplace offers you every update**, release notes included. Otherwise, the RSS feed `https://github.com/dasimon135/ha-rf-fan/releases.atom`, or **Watch → Releases** on the repository.
+>
+> This thread stays open for user-to-user help. The [README](https://github.com/dasimon135/ha-rf-fan#readme) is the reference and stays current — this post does not.
 
 Hey everyone!
 
@@ -14,8 +19,6 @@ Following my [Dooya RF433 blinds write-up](https://community.home-assistant.io/t
 This time I went a step further and built a dedicated **Home Assistant custom integration** — **"RF Fan"** — so you don't have to hand-sniff and paste codes. HA **learns each remote button for you** through a guided flow, and you get proper `fan` and `light` entities, plus optional **timers, colour temperature (Kelvin), sound, reverse direction and natural-airflow** — and an animated dashboard card that ships with it.
 
 **Result**: full fan + light control from HA, no cloud, no proprietary hub, for ~$10 of hardware. Works with any RF fan whose remote uses a fixed code, not just Cecotec.
-
-> :bulb: **Updated for v1.7.0 (August 2026).** The wiring, the radio component and the shape of the RF codes all changed since the original write-up — thanks to @elmr91, @Relutzzzu and @Ltek, who found the problems in this thread. If you built this before, see *What changed in v1.7.0* near the end.
 
 ---
 
@@ -105,11 +108,11 @@ bits += (ones & 1) ? '1' : '0';
 
 ---
 
-## Step 3 — Install the RF Fan integration (HACS)
+## Step 3 — Install the RF Fan integration
 
-1. HACS → three-dots → **Custom repositories**
-2. Add `https://github.com/dasimon135/ha-rf-fan` — category **Integration**
-3. Install **RF Fan**, then **restart** Home Assistant
+1. Settings → **Marketplace**, search for **RF Fan**
+2. Pick the one by `dasimon135` (another integration has the same name) and install it
+3. **Restart** if Home Assistant asks for it
 4. Settings → Devices & Services → **Add Integration** → *RF Fan*
 
 Requires Home Assistant **2026.5+**.
@@ -154,8 +157,14 @@ entity: fan.living_room_fan
 
 `entity` is the only required field. The card walks up to that fan's device and auto-discovers the siblings (light, colour select, sound, timers), showing only the controls that exist. Blades spin at a speed-proportional rate, it follows your HA theme, and there is a visual editor. Three layouts via `layout:` — `full` (default), `compact`, and `tile` (one row that lines up with HA's native tiles).
 
+![RF Fan card|460x343](https://raw.githubusercontent.com/dasimon135/ha-rf-fan/v2.4.0/docs/images/card.png)
+
+Power, speed, lamp, lamp colour and timers are always in sight. Direction, airflow, sound, extra keys and the colour recalibration are folded under **Settings**, whose line says how they are set.
+
+![Tile layout|460x82](https://raw.githubusercontent.com/dasimon135/ha-rf-fan/v2.4.0/docs/images/card-tile.png)
+
 [details="Prefer Mushroom? The original card YAML"]
-Needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) + [vertical-stack-in-card](https://github.com/ofekashery/vertical-stack-in-card) from HACS. Adjust entity IDs to yours.
+Needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) + [vertical-stack-in-card](https://github.com/ofekashery/vertical-stack-in-card) from the Marketplace. Adjust entity IDs to yours.
 
 ```yaml
 type: custom:vertical-stack-in-card
@@ -280,20 +289,10 @@ cards:
 
 - **Assumed state** — no RF acknowledgement from the fan; commands are one-way, HA tracks a best-effort state.
 - **Fixed codes only.** A remote whose frame changes on every press — a rolling code, or a counter in a few bits — cannot be learned: one action maps to exactly one code. If four presses of the same button give you four different frames, that is this case.
-- **Only what rc_switch can decode.** The gateway hears a frame through `on_rc_switch`, so a remote using a modulation rc_switch has no decoder for — Manchester/biphase, for instance — produces no event at all: the log shows raw timings and nothing else. `rtl_433 -A` on one press tells you what you are dealing with in one line.
+- **Some remotes need the raw-timings gateway.** The gateway in this post hears a frame through `on_rc_switch`, so a remote using a modulation rc_switch has no decoder for (Manchester/biphase, for instance) produces no event: the log shows raw timings and nothing else. For those, the README describes a [gateway that stores and replays the raw timings](https://github.com/dasimon135/ha-rf-fan#raw-timings-gateways-remotes-rc_switch-cannot-decode).
 - **One protocol and one bit width per gateway.** `rc_protocol` and `rc_code_bits` are substitutions, not per-code properties, so a single gateway cannot serve two remotes of different geometry.
 - **RX can be noisy** depending on your local 433 MHz environment; **TX is reliable**.
 - **The default rc_switch timings do not fit every fan.** If a code is learned correctly but the fan ignores it, the frame is being replayed with the wrong *timings*, not the wrong bits — capture the original with `rtl_433 -A` and replace the protocol number with the measured values. There is a worked example in the repo's Troubleshooting section.
-
----
-
-## What changed in v1.7.0
-
-If you built this from the original write-up, three things moved:
-
-1. **Separate RX/TX pins** (GDO2 → GPIO13 for receive). The old shared-GDO0 wiring is why several people in this thread ended up with a completely deaf receiver.
-2. **The gateway now emits `<protocol>:<bits>`** instead of the raw integer — see Step 2. **Reflash, then relearn every code.**
-3. **Toggle buttons honour `repeat_count`** (rounded down to an odd value) instead of always going out once, so receivers that drop a lone frame now see `light_toggle`.
 
 ---
 
@@ -301,12 +300,14 @@ If you built this from the original write-up, three things moved:
 
 Same spirit as the Dooya build — ~$10 of hardware, 100% local, no cloud. The difference here is a real **custom integration** doing the heavy lifting (guided learning, proper entities, reconfigure, state restore, bundled card), so it should be approachable even if you have never sniffed an RF code.
 
+Thanks to @elmr91, @Relutzzzu and @Ltek, who found the wiring and code problems in this thread.
+
 Code (integration + ESPHome example): **https://github.com/dasimon135/ha-rf-fan**
 
 Feel free to ask if you have any questions! :slightly_smiling_face: And if you try it on a different RF fan, I'd love to hear whether it works for you.
 
 ---
 
-*Tested with: ESPHome 2026.x / ESP-IDF 5.x / ESP32 DevKit v1 / CC1101 E07 green module / Home Assistant 2026.5+ / RF Fan 1.7.0*
+*Tested with: ESPHome 2026.x / ESP-IDF 5.x / ESP32 DevKit v1 / CC1101 E07 green module / Home Assistant 2026.5+*
 
 *— Built and debugged with Claude* :slight_smile:

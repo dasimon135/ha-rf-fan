@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/dasimon135/ha-rf-fan)](https://github.com/dasimon135/ha-rf-fan/releases)
 [![Tests](https://github.com/dasimon135/ha-rf-fan/actions/workflows/tests.yml/badge.svg)](https://github.com/dasimon135/ha-rf-fan/actions/workflows/tests.yml)
 [![Validate](https://github.com/dasimon135/ha-rf-fan/actions/workflows/validate.yml/badge.svg)](https://github.com/dasimon135/ha-rf-fan/actions/workflows/validate.yml)
-[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
+[![Marketplace Default](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![License](https://img.shields.io/github/license/dasimon135/ha-rf-fan)](LICENSE)
 
 Put your **RF ceiling or wall fan** into Home Assistant — speed, light,
@@ -295,18 +295,19 @@ the local 433 MHz environment; TX is reliable.
 
 ## Installation
 
-**From HACS (recommended).** RF Fan is in the default HACS store:
+**From the Marketplace (HACS before Home Assistant 2026.11), recommended.** RF Fan
+is listed there by default:
 
-1. In HACS, search for **RF Fan** and download the one by `dasimon135`
+1. In **Settings → Marketplace**, search for **RF Fan** and install the one by `dasimon135`
    (`clevrdavid/rf_fan` is a different integration)
 2. Restart Home Assistant
 3. Add the **RF Fan** integration and follow the config flow
 
-This button opens the right repository page in HACS on your own Home Assistant:
+This button opens the right Marketplace page on your own Home Assistant:
 
-[![Open the RF Fan repository inside your Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dasimon135&repository=ha-rf-fan&category=integration)
+[![Open the RF Fan repository in the Home Assistant Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dasimon135&repository=ha-rf-fan&category=integration)
 
-If the search does not find it (an older HACS, or a store not yet refreshed),
+If the search does not find it (a list not yet refreshed, for example),
 add the repository by hand as a fallback:
 
 1. Add this repository as a **custom repository** of type `Integration`.
@@ -317,18 +318,18 @@ add the repository by hand as a fallback:
 ### Upgrading from 1.x
 
 In 2.0.0 the integration's domain changed from `rf_fan` to `esphome_rf_fan`:
-another integration in the default HACS store already uses `rf_fan`, and the two
+another integration in the Marketplace already uses `rf_fan`, and the two
 would install into the same folder. Your fans come over with their learned codes,
 options, devices and entity IDs, so nothing is relearned and automations keep
 working. It takes two restarts:
 
-1. Update **RF Fan** in HACS and restart Home Assistant. Your fans keep running
-   on the old version for now: HACS installs the new one beside it, in
+1. Update **RF Fan** in the Marketplace and restart Home Assistant. Your fans keep running
+   on the old version for now: the Marketplace installs the new one beside it, in
    `custom_components/esphome_rf_fan/`, and leaves `custom_components/rf_fan/`
    in place.
 2. Delete the `custom_components/rf_fan/` folder yourself (with the File editor
    add-on, a Samba share or SSH), then restart Home Assistant. Do not use
-   **Remove** in HACS for this: it deletes the new version,
+   **Remove** in the Marketplace for this: it deletes the new version,
    `custom_components/esphome_rf_fan/`, not the old one. The
    integration never deletes that folder for you: `clevrdavid/rf_fan` installs
    into the same one. Until it is gone, **Add integration → RF Fan** only shows
@@ -420,7 +421,7 @@ Remove the resource under **Settings → Dashboards → ⋮ → Resources**, or 
 ### How the card is loaded
 
 The integration registers the card as a **Lovelace resource** — the same mechanism
-HACS uses for every custom card it installs. That matters for one reason: Lovelace
+the Marketplace uses for every custom card it installs. That matters for one reason: Lovelace
 loads its own resources and *waits* for them before rendering a card, so the card
 is always defined by the time your dashboard draws it.
 
@@ -912,7 +913,7 @@ To get a useful answer on the first exchange, include:
 New versions are announced here first. A short note may follow in the forum
 thread, but this page is the only complete record. To hear about one:
 
-- **HACS already offers you the update**, release notes included — nothing to do;
+- **the Marketplace already offers you the update**, release notes included — nothing to do;
 - subscribe to `https://github.com/dasimon135/ha-rf-fan/releases.atom` in any RSS
   reader, or inside Home Assistant through the `feedreader` integration;
 - or use **Watch → Custom → Releases** on this repository.
