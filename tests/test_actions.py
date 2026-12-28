@@ -767,3 +767,44 @@ def test_validate_codes_rejects_a_code_taken_outside_the_form():
 
 def test_validate_codes_taken_does_not_flag_a_distinct_code():
     assert validate_codes({"light_toggle": "c9"}, ["light_toggle"], taken=["c1"]) == {}
+
+
+def test_validate_codes_sees_two_raw_captures_of_one_key_as_a_duplicate():
+    """A raw gateway never reports the same string twice for one key.
+
+    Compared as strings, the repeat of a held key learned for the next action went
+    through, and Home Assistant then replayed the first key for the second action.
+    """
+    from tests.test_raw_code import ONE, capture
+
+    errors = validate_codes(
+        {
+            "fan_off": capture(*[ONE] * 4, seed=1),
+            "fan_speed_1": capture(*[ONE] * 4, seed=2),
+        },
+        ["fan_off", "fan_speed_1"],
+    )
+    assert errors == {"fan_speed_1": "duplicate_code"}
+
+
+def test_validate_codes_checks_raw_codes_kept_out_of_sight():
+    from tests.test_raw_code import ONE, TWO, capture
+
+    errors = validate_codes(
+        {"fan_speed_1": capture(*[ONE] * 4, seed=2), "fan_speed_2": capture(*[TWO] * 4, seed=3)},
+        ["fan_speed_1", "fan_speed_2"],
+        taken=[capture(*[ONE] * 4, seed=1)],
+    )
+    assert errors == {"fan_speed_1": "duplicate_code"}
+
+
+def test_pick_best_code_counts_raw_captures_of_one_key_together():
+    """The key pressed is heard twice, the neighbour's remote once, and first."""
+    from actions import pick_best_code
+
+    from tests.test_raw_code import ONE, TWO, capture
+
+    stray = capture(*[TWO] * 4, seed=1)
+    pressed = capture(*[ONE] * 4, seed=2)
+
+    assert pick_best_code([stray, pressed, capture(*[ONE] * 4, seed=3)]) == pressed

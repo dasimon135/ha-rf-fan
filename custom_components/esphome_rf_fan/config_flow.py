@@ -90,6 +90,7 @@ from .declaration import (
     parse_declaration,
 )
 from .legacy import async_legacy_installed, legacy_entries, legacy_running
+from .raw_code import same_code
 
 LEARN_TIMEOUT_SEC = 30
 # After the first frame, keep listening briefly so a held button's repeats can be
@@ -916,9 +917,9 @@ class RfFanConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         action = self._actions_to_process()[self._learn_action_index]
         if any(
-            other_code == code
+            same_code(other_code, code)
             for other_action, other_code in self._learn_codes.items()
-            if other_action != action
+            if other_action != action and other_code
         ):
             return "duplicate_code"
         self._learn_codes[action] = code

@@ -909,3 +909,34 @@ async def test_a_refused_rename_keeps_every_answer_on_the_form(
     }
     assert defaults["natural_levels"] == 3
     assert defaults["extra_count"] == 2
+
+
+async def test_learn_rejects_another_raw_capture_of_a_key_already_learned(
+    hass: HomeAssistant,
+) -> None:
+    """On a raw gateway the repeat of a held key is never the same string.
+
+    It used to be stored for the next action without a word: Home Assistant then
+    sent the first key when asked for the second, and stopped following both.
+    """
+    from tests.test_raw_code import ONE, capture
+
+    flow, result = await _start_learn(hass)
+    flow_id = result["flow_id"]
+
+    hass.bus.async_fire(
+        EVENT_RF_FAN_RECEIVED, {"device": DEVICE, "code": capture(*[ONE] * 4, seed=1)}
+    )
+    await hass.async_block_till_done()
+    result = await flow.async_configure(flow_id)
+    assert result["description_placeholders"]["action"] == "fan_speed_1"
+
+    hass.bus.async_fire(
+        EVENT_RF_FAN_RECEIVED, {"device": DEVICE, "code": capture(*[ONE] * 4, seed=2)}
+    )
+    await hass.async_block_till_done()
+    result = await flow.async_configure(flow_id)
+
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {"base": "duplicate_code"}
+    assert result["description_placeholders"]["action"] == "fan_speed_1"
