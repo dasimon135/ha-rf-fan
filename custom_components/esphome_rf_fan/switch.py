@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -39,6 +40,7 @@ class RfFanSoundSwitch(RfFanBaseEntity, RestoreEntity, SwitchEntity):
         self._attr_unique_id = f"{config_entry.entry_id}_sound"
         self._attr_translation_key = "sound"
         self._is_on: bool | None = None
+        self._power_lock = asyncio.Lock()
         self._event_unsub = None
 
     @property
@@ -66,18 +68,24 @@ class RfFanSoundSwitch(RfFanBaseEntity, RestoreEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the sound."""
-        if self._is_on is not True:
-            sent = await self._async_transmit_action(ACTION_SOUND_TOGGLE)
-            if sent:
-                self._is_on = True
-                self.async_write_ha_state()
+        await self._async_set(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the sound."""
-        if self._is_on is not False:
-            sent = await self._async_transmit_action(ACTION_SOUND_TOGGLE)
-            if sent:
-                self._is_on = False
+        await self._async_set(False)
+
+    async def _async_set(self, turn_on: bool) -> None:
+        """Press the toggle key unless the sound is already believed there.
+
+        One request at a time, from reading the belief to updating it: the press
+        goes over the network, and a second request arriving during that wait read
+        a belief the first had not updated yet, and pressed the key again.
+        """
+        async with self._power_lock:
+            if self._is_on is turn_on:
+                return
+            if await self._async_transmit_action(ACTION_SOUND_TOGGLE):
+                self._is_on = turn_on
                 self.async_write_ha_state()
 
     @callback

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -78,6 +79,8 @@ class RfFanLightEntity(RfFanBaseEntity, RestoreEntity, LightEntity):
         self._attr_unique_id = f"{config_entry.entry_id}_light"
         self._attr_translation_key = "light"
         self._is_on: bool | None = None
+        # Serialises power requests; see `async_turn_on`.
+        self._power_lock = asyncio.Lock()
         # The last toggle press made for a power request: (context id, turn_on).
         self._last_toggle_press: tuple[str, bool] | None = None
         self._event_unsub = None
@@ -301,18 +304,23 @@ class RfFanLightEntity(RfFanBaseEntity, RestoreEntity, LightEntity):
         A bare `light.turn_on` presses the key unless it is the `light_toggle`
         fallback and the lamp is already believed on -- see `_async_transmit_power`.
         """
-        was_on = self._is_on
         brightness = kwargs.get(ATTR_BRIGHTNESS)
-        # The power key rides along rather than being asked for: nothing to do.
-        rides_along = self._has_level and brightness is not None and was_on is True
-        if not rides_along and not await self._async_transmit_power(turn_on=True):
-            return
+        # One power request at a time, from reading the belief to updating it. The
+        # press goes over the network, and a second request arriving during that
+        # wait read the belief the first had not updated yet: two requests for the
+        # same state both pressed the toggle, and the lamp ended where it started.
+        async with self._power_lock:
+            was_on = self._is_on
+            # The power key rides along rather than being asked for: nothing to do.
+            rides_along = self._has_level and brightness is not None and was_on is True
+            if not rides_along and not await self._async_transmit_power(turn_on=True):
+                return
 
-        self._is_on = True
-        # The hardware only advances the color on a real OFF->ON transition.
-        if not was_on:
-            self._bump_kelvin()
-        self._publish_light_state()
+            self._is_on = True
+            # The hardware only advances the color on a real OFF->ON transition.
+            if not was_on:
+                self._bump_kelvin()
+            self._publish_light_state()
 
         # Applied after the power: the +/- keys only reach a lamp that is already lit.
         if self._has_level and brightness is not None:
@@ -320,9 +328,10 @@ class RfFanLightEntity(RfFanBaseEntity, RestoreEntity, LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light."""
-        if await self._async_transmit_power(turn_on=False):
-            self._is_on = False
-            self._publish_light_state()
+        async with self._power_lock:
+            if await self._async_transmit_power(turn_on=False):
+                self._is_on = False
+                self._publish_light_state()
 
     def _step_level(self, delta: int) -> None:
         """Move the assumed brightness one notch, clamping at both ends."""

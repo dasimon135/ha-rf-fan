@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Two requests for the same state at the same instant no longer cancel each other
+  on a toggle key.** With a lamp whose only power key is a toggle, an automation and
+  a tap arriving together both pressed the key: the lamp ended where it started
+  while Home Assistant showed the new state. The same went for the sound switch.
+  Requests are now handled one at a time, so the second finds the work done.
 - **Learning on a raw-timings gateway now refuses a key that is already learned.**
   Two captures of one key never have the same timings, and duplicates were compared
   as written, so the repeat of a held key was stored for the next action without a
