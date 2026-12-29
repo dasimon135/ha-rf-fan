@@ -25,6 +25,7 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 from homeassistant.core import Context, HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from tests.ha_helpers import TRANSMIT_SERVICE
 from tests.ha_helpers import actions_sent as _actions_sent
 from tests.ha_helpers import id_by_unique_suffix as _id_by
 from tests.ha_helpers import one_id as _one_id
@@ -204,3 +205,88 @@ async def test_a_declared_state_lets_the_same_request_press_again(hass: HomeAssi
 
     assert _actions_sent(calls) == ["light_toggle", "light_toggle"]
     assert hass.states.get(light_id).state == "on"
+
+
+def _slow_gateway(hass: HomeAssistant, calls: list) -> None:
+    """A gateway that takes a moment to answer, as a real node does.
+
+    The stub the other tests use answers within the call, so a second request can
+    never arrive while the first is on its way. The real service call goes over
+    the network, and that wait is where two requests cross.
+    """
+
+    async def _capture(call) -> None:
+        await asyncio.sleep(0)
+        calls.append(dict(call.data))
+
+    hass.services.async_register("esphome", TRANSMIT_SERVICE, _capture)
+
+
+@pytest.mark.parametrize(
+    ("start", "service", "end"), [("turn_off", "turn_on", "on"), ("turn_on", "turn_off", "off")]
+)
+async def test_two_concurrent_separate_requests_press_once(
+    hass: HomeAssistant, start: str, service: str, end: str
+) -> None:
+    """Two requests for the same state at the same instant are one press.
+
+    One after the other, the second finds the lamp already believed on and stays
+    silent. Arriving together (an automation and a tap, two automations on one
+    trigger), both used to read the belief before either press had landed, both
+    pressed the toggle, and the lamp ended dark while Home Assistant showed it on.
+    """
+    _entry, calls = await _setup_relative(hass)
+    light_id = _one_id(hass, "light")
+    await _power(hass, light_id, start)
+    calls.clear()
+    _slow_gateway(hass, calls)
+
+    await asyncio.gather(
+        _power(hass, light_id, service, Context()),
+        _power(hass, light_id, service, Context()),
+    )
+
+    assert _actions_sent(calls) == ["light_toggle"]
+    assert hass.states.get(light_id).state == end
+
+
+async def test_two_concurrent_opposite_requests_both_press(hass: HomeAssistant) -> None:
+    """On then off at the same instant still ends where the last one asked."""
+    _entry, calls = await _setup_relative(hass)
+    light_id = _one_id(hass, "light")
+    await _power(hass, light_id, "turn_off")
+    calls.clear()
+    _slow_gateway(hass, calls)
+
+    await asyncio.gather(
+        _power(hass, light_id, "turn_on", Context()),
+        _power(hass, light_id, "turn_off", Context()),
+    )
+
+    assert _actions_sent(calls) == ["light_toggle", "light_toggle"]
+    assert hass.states.get(light_id).state == "off"
+
+
+async def test_two_concurrent_requests_press_the_sound_key_once(hass: HomeAssistant) -> None:
+    """The sound switch has one toggle key too, and crossed the same way."""
+    from tests.ha_helpers import setup_full
+
+    _entry, calls = await setup_full(hass)
+    switch_id = _one_id(hass, "switch")
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": switch_id}, blocking=True
+    )
+    calls.clear()
+    _slow_gateway(hass, calls)
+
+    await asyncio.gather(
+        *(
+            hass.services.async_call(
+                "switch", "turn_on", {"entity_id": switch_id}, blocking=True
+            )
+            for _ in range(2)
+        )
+    )
+
+    assert _actions_sent(calls) == ["sound_toggle"]
+    assert hass.states.get(switch_id).state == "on"
