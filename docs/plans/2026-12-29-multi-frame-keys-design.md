@@ -91,7 +91,7 @@ sequence itself.
 ## Open question
 
 Ship it in the reference YAML, or first give the snippet to the one person who needs it
-and ship it once it has worked for him?
+and ship it once it has worked for them?
 Recommended: the snippet first. It costs one forum reply, and it is the only test that
 involves the real fan.
 
@@ -176,7 +176,8 @@ back to your old YAML and report what the ESPHome log shows.
 
 ### 3. Send medium once, by hand
 
-In **Developer tools → Actions**, in YAML mode:
+In **Settings → Tools → Actions** (**Developer tools** before Home Assistant 2026.8), in
+YAML mode:
 
 ```yaml
 action: esphome.rf_fan_gateway_transmit_rf_fan
