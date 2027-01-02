@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.1] - 2027-01-02
+
+### Requests that arrive together no longer cancel each other
+
+Fixes only: no option, entity ID or learned code changes, and nothing to do beyond a
+restart.
+
+Checked on the maintainer's own Home Assistant, with a six-speed Cecotec fan on a
+raw-timings gateway: it loads with nothing in the log, and the speeds and the lamp
+respond as before. Requests could not be made to cross there, because that gateway
+answers within milliseconds. That fix and the others below rest on the test suite.
+
 ### Fixed
 
 - **Two requests for the same state at the same instant no longer cancel each other
@@ -37,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The steps for upgrading from 1.x say **Marketplace**, the name HACS has in Home
+  Assistant since 2026.11.
 - The CI workflows state their read-only permissions.
 
 ## [2.4.0] - 2026-12-26
