@@ -7,6 +7,7 @@ otherwise break the pure (HA-free) suite.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -81,6 +82,21 @@ def register_stub(hass: HomeAssistant) -> list[dict[str, Any]]:
 
     hass.services.async_register("esphome", TRANSMIT_SERVICE, _capture)
     return calls
+
+
+def slow_gateway(hass: HomeAssistant, calls: list[dict[str, Any]]) -> None:
+    """A gateway that takes a moment to answer, as a real node does.
+
+    `register_stub` answers within the call, so a second request can never arrive
+    while the first is on its way. The real service call goes over the network,
+    and that wait is where two requests cross.
+    """
+
+    async def _capture(call) -> None:
+        await asyncio.sleep(0)
+        calls.append(dict(call.data))
+
+    hass.services.async_register("esphome", TRANSMIT_SERVICE, _capture)
 
 
 def last_call(calls: list[dict[str, Any]], action: str) -> dict[str, Any] | None:

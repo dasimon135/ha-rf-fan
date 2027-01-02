@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a tap arriving together both pressed the key: the lamp ended where it started
   while Home Assistant showed the new state. The same went for the sound switch.
   Requests are now handled one at a time, so the second finds the work done.
+- **The fan handles its requests one at a time too.** Two requests for the same
+  direction, or the same airflow on a remote with a single airflow toggle, pressed
+  the key twice and cancelled each other. Two opposite ones pressed it once and
+  ended on the first. Two "one speed up" arriving together moved a single speed.
 - **Learning on a raw-timings gateway now refuses a key that is already learned.**
   Two captures of one key never have the same timings, and duplicates were compared
   as written, so the repeat of a held key was stored for the next action without a

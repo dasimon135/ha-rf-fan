@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.components.fan import (
@@ -70,6 +71,16 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
         self._attr_speed_count = self._speed_count
         self._is_on: bool | None = None
         self._percentage: int | None = None
+        # One request at a time, from reading the belief to updating it: a press
+        # goes over the network, and a second request arriving during that wait
+        # read a belief the first had not updated yet. Two requests for the same
+        # direction pressed the toggle key twice and cancelled each other out.
+        #
+        # An asyncio lock cannot be taken twice by the same request, so only the
+        # services take it. What they share (`_async_start`, `_async_stop`,
+        # `_async_send_speed`, `_async_apply_preset`...) runs with it already held
+        # and must never call a service method back.
+        self._request_lock = asyncio.Lock()
         self._event_unsub = None
         self._timer_unsub = None
 
@@ -147,11 +158,13 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
 
     async def async_increase_speed(self, percentage_step: int | None = None) -> None:
         """One speed up, or Home Assistant's arithmetic when a step is given."""
-        await self._async_step_speed(1, percentage_step)
+        async with self._request_lock:
+            await self._async_step_speed(1, percentage_step)
 
     async def async_decrease_speed(self, percentage_step: int | None = None) -> None:
         """One speed down (off below the lowest), or Home Assistant's arithmetic."""
-        await self._async_step_speed(-1, percentage_step)
+        async with self._request_lock:
+            await self._async_step_speed(-1, percentage_step)
 
     async def _async_step_speed(self, delta: int, percentage_step: int | None) -> None:
         """Move one notch on the fan's own speed index.
@@ -161,17 +174,18 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
         just above speed 1 there, so its plan jumps a speed on the way up. Working
         on the index keeps the stored percentages as they are, which automations
         compare against.
+
+        A given step is Home Assistant's own sum, done here because its version
+        goes back through `async_set_percentage`, which takes the lock.
         """
         if percentage_step is not None:
-            if delta > 0:
-                await super().async_increase_speed(percentage_step)
-            else:
-                await super().async_decrease_speed(percentage_step)
+            wanted = (self._percentage or 0) + delta * percentage_step
+            await self._async_send_speed(max(0, min(100, wanted)))
             return
         running = self._is_on and self._percentage
         current = self._speed_index(self._percentage) if running else 0
         target = max(0, min(self._speed_count, current + delta))
-        await self.async_set_percentage(round(target * 100 / self._speed_count))
+        await self._async_send_speed(round(target * 100 / self._speed_count))
 
     @callback
     def async_entity_id_changed(self, old_entity_id: str) -> None:
@@ -262,8 +276,13 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
         **kwargs: Any,
     ) -> None:
         """Turn on the fan, optionally at a given speed and/or preset."""
+        async with self._request_lock:
+            await self._async_start(percentage, preset_mode)
+
+    async def _async_start(self, percentage: int | None, preset_mode: str | None) -> None:
+        """Start the fan, then press the airflow key if one is asked for or waiting."""
         if percentage is not None:
-            await self.async_set_percentage(percentage)
+            await self._async_send_speed(percentage)
         elif await self._async_transmit_action(ACTION_FAN_ON, optional=True):
             self._is_on = True
             if self._percentage is None or self._percentage <= 0:
@@ -276,20 +295,25 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
             # through the same path as any other speed, because a speed key is a
             # speed key: it ends a `dedicated` preset and settles the direction.
             running = self._is_on and self._percentage
-            await self.async_set_percentage(
+            await self._async_send_speed(
                 self._percentage if running else round(100 / self._speed_count)
             )
 
         # Applied last: the airflow preset is a separate button on the remote, and
         # the fan has to be running for it to take effect.
         if preset_mode is not None:
-            await self.async_set_preset_mode(preset_mode)
+            await self._async_apply_preset(preset_mode)
         elif self._pending_preset is not None:
             # Asked for while the fan was stopped, where the key does nothing. The
             # fan is running now, so this is the first moment it can be heard.
-            await self.async_set_preset_mode(self._pending_preset)
+            await self._async_apply_preset(self._pending_preset)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off the fan."""
+        async with self._request_lock:
+            await self._async_stop()
+
+    async def _async_stop(self) -> None:
         """Turn off the fan, in the direction it is actually running.
 
         A `per_speed` remote encodes the direction in every frame it sends, its off
@@ -357,9 +381,14 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
         return ACTION_FAN_NATURAL
 
     async def async_set_percentage(self, percentage: int) -> None:
+        """Set the speed."""
+        async with self._request_lock:
+            await self._async_send_speed(percentage)
+
+    async def _async_send_speed(self, percentage: int) -> None:
         """Set the speed via a fan_speed_X action."""
         if percentage <= 0:
-            await self.async_turn_off()
+            await self._async_stop()
             return
 
         speed_index = self._speed_index(percentage)
@@ -383,9 +412,14 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
                 # key can be heard -- whichever service started it. The bundled
                 # card's speed segments and the more-info slider both come through
                 # here rather than through `turn_on`.
-                await self.async_set_preset_mode(deferred)
+                await self._async_apply_preset(deferred)
 
     async def async_set_direction(self, direction: str) -> None:
+        """Set the rotation direction."""
+        async with self._request_lock:
+            await self._async_apply_direction(direction)
+
+    async def _async_apply_direction(self, direction: str) -> None:
         """Set the rotation direction.
 
         Two remote shapes, and they differ in how much they can promise:
@@ -445,6 +479,11 @@ class RfFanEntity(RfFanBaseEntity, RestoreEntity, FanEntity):
             self._preset = PRESET_NORMAL
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
+        """Enter or leave the natural airflow preset."""
+        async with self._request_lock:
+            await self._async_apply_preset(preset_mode)
+
+    async def _async_apply_preset(self, preset_mode: str) -> None:
         """Enter or leave the natural airflow preset.
 
         The two shapes leave it by pressing different keys, because they are
