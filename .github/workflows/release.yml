@@ -46,6 +46,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: dasimon135/ha-customs@5f37598987f5bf0fef78f467cfdceee914674a28 # main, 2026-12-14
+      - uses: dasimon135/ha-customs@a4a0c86e40005358ebf4d2c806fce41a91562747 # main, 2026-12-14
         with:
           tag: ${{ github.event.release.tag_name || inputs.tag }}
