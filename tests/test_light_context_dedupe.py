@@ -25,12 +25,12 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 from homeassistant.core import Context, HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from tests.ha_helpers import TRANSMIT_SERVICE
 from tests.ha_helpers import actions_sent as _actions_sent
 from tests.ha_helpers import id_by_unique_suffix as _id_by
 from tests.ha_helpers import one_id as _one_id
 from tests.ha_helpers import setup_on_off as _setup_on_off
 from tests.ha_helpers import setup_relative as _setup_relative
+from tests.ha_helpers import slow_gateway as _slow_gateway
 
 
 @pytest.fixture(autouse=True)
@@ -205,21 +205,6 @@ async def test_a_declared_state_lets_the_same_request_press_again(hass: HomeAssi
 
     assert _actions_sent(calls) == ["light_toggle", "light_toggle"]
     assert hass.states.get(light_id).state == "on"
-
-
-def _slow_gateway(hass: HomeAssistant, calls: list) -> None:
-    """A gateway that takes a moment to answer, as a real node does.
-
-    The stub the other tests use answers within the call, so a second request can
-    never arrive while the first is on its way. The real service call goes over
-    the network, and that wait is where two requests cross.
-    """
-
-    async def _capture(call) -> None:
-        await asyncio.sleep(0)
-        calls.append(dict(call.data))
-
-    hass.services.async_register("esphome", TRANSMIT_SERVICE, _capture)
 
 
 @pytest.mark.parametrize(
